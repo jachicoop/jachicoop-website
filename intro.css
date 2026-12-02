@@ -15,6 +15,11 @@
   font-size: clamp(38px, 6.1vw, 84px);
 }
 
+.origin-page .page-summary {
+  margin-inline: auto;
+  text-wrap: pretty;
+}
+
 .origin-page .page-body {
   padding-block-start: clamp(25px, 4vw, 53px);
 }
@@ -63,6 +68,75 @@
 .origin-history > h2 {
   margin-bottom: clamp(24px, 4vw, 50px);
   font-size: clamp(28px, 4.5vw, 46px);
+}
+
+.origin-vision {
+  border-inline-start: 4px solid var(--orange);
+  padding: clamp(16px, 4vw, 36px);
+  background: var(--accent-soft);
+}
+
+.origin-vision-text {
+  font: 800 clamp(23px, 3vw, 36px)/1.5 var(--serif);
+  text-wrap: balance;
+}
+
+.origin-slogan {
+  margin-top: 8px;
+  color: var(--accent-text);
+  font-weight: 750;
+}
+
+.origin-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  gap: 12px;
+}
+
+.origin-values {
+  margin-top: 12px;
+}
+
+.origin-departments {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+
+.origin-card {
+  padding: clamp(17px, 2.6vw, 27px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.origin-card dt, .origin-results h3 {
+  font-size: clamp(18px, 2vw, 23px);
+  font-weight: 800;
+}
+
+.origin-card dd, .origin-card p, .origin-results p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.origin-card h3 a, .origin-results h3 a {
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+  text-underline-offset: .25em;
+}
+
+.origin-results {
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.origin-results li {
+  padding-block: clamp(15px, 3vw, 28px);
+  border-bottom: 1px solid var(--line);
+}
+
+.origin-today .detail-actions {
+  justify-content: center;
+  margin-top: 20px;
 }
 
 .origin-year {
