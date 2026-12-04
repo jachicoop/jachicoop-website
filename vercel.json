@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/post-seo.mjs": {
+      "includeFiles": "{entry.html,post-*.html,sitemap.xml}"
+    }
+  },
+  "routes": [
+    { "src": "^/robots\\.txt$", "headers": { "Content-Type": "text/plain; charset=utf-8" }, "continue": true },
+    { "src": "^/sitemap\\.xml$", "dest": "/api/post-seo?mode=sitemap" },
+    { "src": "^/entry\\.html$", "dest": "/api/post-seo?mode=entry" },
+    { "src": "^/post-([a-z0-9-]+)\\.html$", "dest": "/api/post-seo?mode=built-in&seed=$1" },
+    { "handle": "filesystem" }
+  ]
+}
