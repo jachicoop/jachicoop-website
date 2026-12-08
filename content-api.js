@@ -3,6 +3,9 @@
 (() => {
   let session = { isAdmin: false, available: false };
   let content = { posts: [], slides: null, slidesRevision: null };
+  let contentStatus = 'loading';
+  const entryPage = document.querySelector('[data-local-post]');
+  const postId = entryPage && (entryPage.dataset.seedPost || new URLSearchParams(location.search).get('id'));
   const connection = import('./firebase-config.js').then(async ({ default: config }) => {
     if (!config) throw new Error('Firebase 연결 설정을 기다리고 있습니다.');
     const { connectFirestore } = await import('./firestore-cms.js');
@@ -25,11 +28,14 @@
   }
 
   async function reload() {
-    const next = await request('/api/content').catch(() => null);
+    const next = await request('/api/content', { postId }).catch(() => null);
     if (next) {
       content = next;
-      window.dispatchEvent(new Event('jachicoop-content'));
+      contentStatus = 'ready';
+    } else {
+      contentStatus = 'unavailable';
     }
+    if (next || entryPage) window.dispatchEvent(new Event('jachicoop-content'));
   }
 
   const server = {
@@ -37,6 +43,7 @@
     get isAdmin() { return session.isAdmin === true; },
     get session() { return { ...session }; },
     get content() { return content; },
+    get contentStatus() { return contentStatus; },
     ready: Promise.all([reloadSession(), reload()]),
   };
   window.jachicoopServer = server;

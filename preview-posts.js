@@ -582,6 +582,11 @@
         entryPage.replaceChildren(...[...initialEntry.childNodes].map((node) => node.cloneNode(true)));
         entryChanged = false;
       }
+      const empty = entryPage.querySelector('[data-entry-empty]');
+      if (empty && id) {
+        if (server?.contentStatus === 'ready') empty.textContent = '게시글을 찾을 수 없습니다.';
+        if (server?.contentStatus === 'unavailable') empty.textContent = '게시글을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
+      }
     }
     window.dispatchEvent(new Event('preview-posts-updated'));
   }

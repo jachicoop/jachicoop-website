@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import firebaseConfig from '../firebase-config.js';
 
 const site = 'https://www.jachicoop.com';
@@ -14,7 +13,8 @@ const boards = {
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
-const readPage = (file) => readFile(join(process.cwd(), file), 'utf8');
+const readEntry = () => readFile(new URL('../entry.html', import.meta.url), 'utf8');
+const readSitemap = () => readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
 const hrefFor = (id) => id.startsWith('local-') ? `/entry.html?id=${id}` : `/post-${id}.html`;
 
 function firestoreValue(value) {
@@ -31,8 +31,16 @@ function postData(document) {
   return firestoreFields(document.fields?.data?.mapValue?.fields);
 }
 
+async function firestoreRequest(endpoint, signal) {
+  const response = await fetch(endpoint, { signal });
+  if (![401, 403].includes(response.status) || !firebaseConfig.apiKey) return response;
+  const registered = new URL(endpoint);
+  registered.searchParams.set('key', firebaseConfig.apiKey);
+  return fetch(registered, { signal });
+}
+
 async function readPost(id) {
-  const response = await fetch(`${collection}/${id}`, { signal: AbortSignal.timeout(5000) });
+  const response = await firestoreRequest(`${collection}/${id}`, AbortSignal.timeout(5000));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Firestore returned ${response.status}`);
   return postData(await response.json());
@@ -116,7 +124,7 @@ function renderPost(template, post, id) {
 }
 
 async function makeSitemap() {
-  const staticXml = await readPage('sitemap.xml');
+  const staticXml = await readSitemap();
   const entries = new Map([...staticXml.matchAll(/<loc>([^<]+)<\/loc>/g)]
     .map((match) => [match[1], '']));
   const endpoint = new URL(collection);
@@ -128,7 +136,7 @@ async function makeSitemap() {
   let token;
   do {
     if (token) endpoint.searchParams.set('pageToken', token);
-    const response = await fetch(endpoint, { signal });
+    const response = await firestoreRequest(endpoint, signal);
     if (!response.ok) throw new Error(`Firestore returned ${response.status}`);
     const { documents = [], nextPageToken } = await response.json();
     for (const document of documents) {
@@ -158,19 +166,49 @@ function output(request, body, status = 200, type = 'text/html', headers = {}) {
   });
 }
 
+const minimalEntry = `<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="자치교육사회적협동조합 길잡이 게시글">
+<title>게시글 | 길잡이</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="/favicon.ico">
+<script src="/content-api.js" defer></script>
+<script src="/preview-posts.js" defer></script>
+<script src="/site.js" defer></script>
+<main class="wrap page-body" data-local-post>
+  <nav class="page-breadcrumb"><a href="/">길잡이 홈</a><a href="/activity-board.html" data-entry-board>게시판</a></nav>
+  <p class="eyebrow" data-entry-meta hidden></p>
+  <h1 data-entry-title>게시글</h1>
+  <p class="page-summary" data-entry-summary hidden></p>
+  <nav class="post-nav" data-post-nav><a href="/activity-board.html" data-post-back>← 뒤로가기</a></nav>
+  <article class="post-body" data-entry-body><p data-entry-empty>게시글을 찾을 수 없습니다.</p></article>
+</main>
+</html>`;
+
+function browserEntry(template, id) {
+  return template
+    .replace('data-local-post>', () => `data-local-post data-seed-post="${escape(id)}">`)
+    .replace(/(<p data-entry-empty>)[^<]*/, '$1게시글을 불러오는 중입니다.');
+}
+
 export async function GET(request) {
   const { pathname, searchParams } = new URL(request.url);
   const seed = /^\/post-([a-z0-9-]+)\.html$/.exec(pathname)?.[1]
     ?? (searchParams.get('mode') === 'built-in' ? searchParams.get('seed') : null);
   const id = seed ?? searchParams.get('id');
+  const sitemap = pathname === '/sitemap.xml' || searchParams.get('mode') === 'sitemap';
+  const validId = id && id.length <= 1500 && postId.test(id) && (seed ? !id.startsWith('local-') : id.startsWith('local-'));
+  let template = minimalEntry;
   try {
-    if (pathname === '/sitemap.xml' || searchParams.get('mode') === 'sitemap') {
-      return output(request, await makeSitemap(), 200, 'application/xml');
-    }
-    const template = await readPage('entry.html');
-    if (!id || id.length > 1500 || !postId.test(id) || (seed ? id.startsWith('local-') : !id.startsWith('local-'))) {
-      return output(request, template, 404);
-    }
+    if (sitemap) return output(request, await makeSitemap(), 200, 'application/xml');
+    template = await readEntry().catch((error) => {
+      console.warn('Post template unavailable', error.code ?? error.name);
+      return minimalEntry;
+    });
+    if (!validId) return output(request, template, 404);
     const post = await readPost(id);
     if (post?.deleted === true) return output(request, template, 404);
     if (post?.id === id && typeof post.title === 'string' && post.title.trim()
@@ -179,7 +217,7 @@ export async function GET(request) {
     }
     if (post) return output(request, template, 404);
     if (seed) {
-      const builtIn = await readPage(`post-${id}.html`).catch((error) => {
+      const builtIn = await readFile(new URL(`../post-${id}.html`, import.meta.url), 'utf8').catch((error) => {
         if (error.code === 'ENOENT') return null;
         throw error;
       });
@@ -187,8 +225,10 @@ export async function GET(request) {
     }
     return output(request, template, 404);
   } catch (error) {
-    console.error('Unable to serve post SEO response', error.message);
-    return output(request, '잠시 후 다시 시도해 주세요.', 503, 'text/plain', { 'Retry-After': '60' });
+    console.error('Unable to serve post SEO response', sitemap ? 'sitemap' : 'entry', error.message);
+    if (sitemap) return output(request, '잠시 후 다시 시도해 주세요.', 503, 'text/plain', { 'Retry-After': '60' });
+    if (!validId) return output(request, template, 404);
+    return output(request, browserEntry(template, id), 503, 'text/html', { 'Retry-After': '60' });
   }
 }
 

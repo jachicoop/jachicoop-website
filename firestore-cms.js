@@ -48,16 +48,25 @@ export async function connectFirestore(config, sdk) {
     return (await client.getDocFromServer(reference('cmsAdmins', user.uid))).data()?.enabled === true;
   }
 
-  async function readContent() {
+  function postFrom(document) {
+    const record = document.data();
+    return record ? { ...record.data, _revision: record.revision } : null;
+  }
+
+  async function readContent(postId) {
+    if (postId) {
+      if (postId.length > 1500 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(postId)) {
+        return { posts: [], slides: null, slidesRevision: null };
+      }
+      const post = postFrom(await client.getDocFromServer(reference('cmsPosts', postId)));
+      return { posts: post ? [post] : [], slides: null, slidesRevision: null };
+    }
     const [posts, slides] = await Promise.all([
       client.getDocsFromServer(client.collection(database, 'cmsPosts')),
       client.getDocFromServer(hero),
     ]);
     return {
-      posts: posts.docs.map((document) => {
-        const { data, revision } = document.data();
-        return { ...data, _revision: revision };
-      }),
+      posts: posts.docs.map(postFrom),
       slides: slides.data()?.data.slides ?? null,
       slidesRevision: slides.data()?.revision ?? null,
     };
@@ -77,7 +86,7 @@ export async function connectFirestore(config, sdk) {
     });
   }
 
-  async function request(path, { method = 'GET', body } = {}) {
+  async function request(path, { method = 'GET', body, postId } = {}) {
     try {
       if (path === '/api/session' && method === 'GET') return { isAdmin: await hasAdmin() };
       if (path === '/api/session' && method === 'POST') {
@@ -94,7 +103,7 @@ export async function connectFirestore(config, sdk) {
         await client.signOut(auth);
         return { isAdmin: false };
       }
-      if (path === '/api/content' && method === 'GET') return await readContent();
+      if (path === '/api/content' && method === 'GET') return await readContent(postId);
       if (path === '/api/imagekit-upload' && method === 'POST') {
         if (!auth.currentUser) throw cmsError('관리자 로그인이 필요합니다.', 401);
         const token = await auth.currentUser.getIdToken();
