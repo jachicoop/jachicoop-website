@@ -1,7 +1,7 @@
-import { Editor } from '@tiptap/core';
-import Image from '@tiptap/extension-image';
-import { FontFamily, TextStyle } from '@tiptap/extension-text-style';
-import StarterKit from '@tiptap/starter-kit';
+import { Editor } from 'https://cdn.jsdelivr.net/npm/@tiptap/core@3.35.2/+esm';
+import Image from 'https://cdn.jsdelivr.net/npm/@tiptap/extension-image@3.35.2/+esm';
+import { FontFamily, TextStyle } from 'https://cdn.jsdelivr.net/npm/@tiptap/extension-text-style@3.35.2/+esm';
+import StarterKit from 'https://cdn.jsdelivr.net/npm/@tiptap/starter-kit@3.35.2/+esm';
 import { photoAlignments, photoUrl, photoWidth, renderPostBody } from './post-body.mjs';
 
 const fonts = new Set(['sans-serif', 'serif', 'monospace']);

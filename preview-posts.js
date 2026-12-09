@@ -792,7 +792,7 @@
     if (!form || !contentReady || editorReady || !isAdmin()) return;
     editorReady = true;
     const enhanced = form.querySelector('[data-selected-photo]')
-      ? await import('./tiptap-post-editor.bundle.mjs').catch((error) => {
+      ? await import('./tiptap-post-editor.mjs').catch((error) => {
         console.error('Unable to load post editor', error);
         return null;
       })

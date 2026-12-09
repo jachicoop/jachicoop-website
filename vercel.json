@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build",
+  "installCommand": "",
+  "buildCommand": "",
   "functions": {
     "api/post-seo.mjs": {
       "includeFiles": "{entry.html,post-*.html,sitemap.xml}"
