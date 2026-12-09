@@ -83,9 +83,12 @@
                 <option value="serif">명조체</option>
                 <option value="monospace">고정폭</option>
               </select>
+              <button type="button" class="insert-body-photos" data-insert-body-photos>사진 넣기</button>
+              <input type="file" data-body-photo-files multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
             </div>
             <div id="editor-body" class="rich-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-required="true" aria-labelledby="editor-body-label" aria-describedby="editor-body-help"></div>
-            <p class="field-optional" id="editor-body-help">본문은 최대 6,000자까지 쓸 수 있습니다.</p>
+            <p class="field-optional" id="editor-body-help">본문에서 사진을 넣을 곳을 클릭한 뒤 ‘사진 넣기’를 누르세요. JPG, PNG, WebP를 여러 장 선택할 수 있습니다. 본문은 최대 6,000자입니다.</p>
+            <p class="field-optional" data-body-photo-status role="status"></p>
           </div>
           <div class="image-attachment" data-image-attachment>
             <label><span><span data-editor-image-label>사진</span> 첨부 <small class="field-optional" aria-hidden="true">선택</small></span><input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-describedby="editor-image-help"></label>

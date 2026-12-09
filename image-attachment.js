@@ -123,5 +123,5 @@
     return { reset, save, get selected() { return selection !== null; } };
   }
 
-  window.jachicoopImages = { setup };
+  window.jachicoopImages = { setup, preparePhoto, uploadImage };
 })();

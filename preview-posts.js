@@ -40,6 +40,11 @@
     return httpsUrl(value);
   }
 
+  function bodyPhotoUrl(value) {
+    const url = httpsUrl(value);
+    return url.startsWith('https://ik.imagekit.io/') ? url : '';
+  }
+
   function dateLabel(value) {
     return typeof value === 'string' ? value.slice(0, 10).replaceAll('-', '.') : '';
   }
@@ -58,7 +63,7 @@
   const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u']]);
   const bodyFonts = new Set(['sans-serif', 'serif', 'monospace']);
 
-  function formattedBody(markup) {
+  function formattedBody(markup, drafts) {
     const source = el('template');
     source.innerHTML = markup;
     const result = document.createDocumentFragment();
@@ -70,6 +75,20 @@
           continue;
         }
         if (node.nodeType !== Node.ELEMENT_NODE || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+        if (node.hasAttribute('data-remove-body-photo')) continue;
+        if (node.tagName === 'IMG') {
+          const raw = node.getAttribute('src');
+          const src = drafts?.has(raw) ? raw : bodyPhotoUrl(raw);
+          if (src) {
+            const photo = el('img', 'body-photo');
+            photo.src = src;
+            photo.alt = node.alt.slice(0, 150);
+            photo.loading = 'lazy';
+            photo.decoding = 'async';
+            parent.append(photo);
+          }
+          continue;
+        }
         const tag = bodyTags.get(node.tagName);
         const font = [node.dataset.font, node.getAttribute('face'), node.style.fontFamily]
           .find((value) => bodyFonts.has(value));
@@ -92,10 +111,54 @@
     const editor = form.querySelector('#editor-body');
     const buttons = [...form.querySelectorAll('[data-format]')];
     const font = form.querySelector('[data-editor-font]');
+    const insertPhotos = form.querySelector('[data-insert-body-photos]');
+    const picker = form.querySelector('[data-body-photo-files]');
+    const photoStatus = form.querySelector('[data-body-photo-status]');
+    const drafts = new Map();
     let range;
-    const saved = typeof original?.bodyHtml === 'string' && formattedBody(original.bodyHtml);
-    if (saved?.textContent?.trim()) editor.append(saved);
-    else for (const paragraph of original?.paragraphs ?? []) editor.append(el('p', '', paragraph));
+    let photoRange;
+    let preparing = false;
+    const saved = typeof original?.bodyHtml === 'string' ? formattedBody(original.bodyHtml) : null;
+    if (saved?.textContent?.trim() || saved?.querySelector('img')) {
+      const photos = [...saved.querySelectorAll('img')];
+      for (const photo of photos) {
+        const wrapper = editablePhoto(photo);
+        photo.replaceWith(wrapper);
+        wrapper.prepend(photo);
+      }
+      editor.append(saved);
+    } else {
+      for (const paragraph of original?.paragraphs ?? []) editor.append(el('p', '', paragraph));
+    }
+
+    function placeCaret(target) {
+      editor.focus();
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(target);
+      range = target.cloneRange();
+    }
+
+    function editablePhoto(photo) {
+      const wrapper = el('span', 'editor-body-photo');
+      wrapper.contentEditable = 'false';
+      const remove = el('button', 'remove-body-photo', '사진 삭제');
+      remove.type = 'button';
+      remove.dataset.removeBodyPhoto = '';
+      if (photo.alt) remove.setAttribute('aria-label', `본문 사진 삭제 (${photo.alt})`);
+      remove.addEventListener('click', () => {
+        const caret = document.createRange();
+        caret.setStartBefore(wrapper);
+        caret.collapse(true);
+        const preview = photo.getAttribute('src');
+        wrapper.remove();
+        if (drafts.delete(preview)) URL.revokeObjectURL(preview);
+        placeCaret(caret);
+        photoStatus.textContent = '본문에서 사진을 뺐습니다.';
+      });
+      wrapper.append(remove);
+      return wrapper;
+    }
 
     function rememberSelection() {
       const selection = window.getSelection();
@@ -133,14 +196,117 @@
     });
     editor.addEventListener('drop', (event) => event.preventDefault());
 
-    return () => {
-      const text = editor.innerText.trim();
-      const paragraphs = text.split(/\n+/).map((paragraph) => paragraph.trim()).filter(Boolean);
+    insertPhotos.addEventListener('mousedown', (event) => event.preventDefault());
+    insertPhotos.addEventListener('click', () => {
+      rememberSelection();
+      photoRange = range?.cloneRange();
+      picker.click();
+    });
+    picker.addEventListener('change', async () => {
+      const files = [...picker.files];
+      picker.value = '';
+      if (!files.length || preparing) return;
+      preparing = insertPhotos.disabled = true;
+      photoStatus.textContent = '사진을 확인하고 있습니다.';
+      const inserted = document.createDocumentFragment();
+      const errors = [];
+      let added = 0;
+      try {
+        for (const file of files) {
+          const preview = URL.createObjectURL(file);
+          try {
+            const prepared = await window.jachicoopImages.preparePhoto(file, preview);
+            const photo = el('img', 'body-photo');
+            photo.src = preview;
+            photo.alt = file.name.replace(/\.[^.]+$/, '').slice(0, 150);
+            const wrapper = editablePhoto(photo);
+            wrapper.prepend(photo);
+            drafts.set(preview, { file: prepared });
+            inserted.append(wrapper);
+            added++;
+          } catch (error) {
+            URL.revokeObjectURL(preview);
+            errors.push(error.message);
+          }
+        }
+        if (added) {
+          const target = photoRange ?? document.createRange();
+          if (!photoRange || !editor.contains(target.commonAncestorContainer)) target.selectNodeContents(editor);
+          target.collapse(false);
+          const last = inserted.lastChild;
+          target.insertNode(inserted);
+          target.setStartAfter(last);
+          target.collapse(true);
+          placeCaret(target);
+        }
+        photoStatus.textContent = [
+          added ? `사진 ${added}장을 넣었습니다.` : '',
+          errors.length ? `사진 ${errors.length}장을 넣지 못했습니다. ${errors[0]}` : '',
+        ].filter(Boolean).join(' ');
+      } finally {
+        preparing = insertPhotos.disabled = false;
+      }
+    });
+
+    function read() {
+      if (preparing) throw new Error('사진 확인이 끝난 뒤 저장해 주세요.');
       const clean = el('div');
-      clean.append(formattedBody(editor.innerHTML));
-      if (text.length > 6000 || clean.innerHTML.length > 100000) throw new Error('본문은 최대 6,000자까지 쓸 수 있습니다.');
-      return { paragraphs, bodyHtml: clean.innerHTML };
-    };
+      clean.append(formattedBody(editor.innerHTML, drafts));
+      const paragraphs = [];
+      const photos = [];
+      let text = '';
+      function finishParagraph() {
+        paragraphs.push(...text.split(/\n+/).map((line) => line.trim()).filter(Boolean));
+        text = '';
+      }
+      function collect(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          text += node.textContent;
+          return;
+        }
+        if (node.tagName === 'IMG') {
+          finishParagraph();
+          photos.push({ image: node, beforeParagraph: paragraphs.length });
+          return;
+        }
+        const separatesText = ['P', 'DIV', 'BR'].includes(node.tagName);
+        if (separatesText) finishParagraph();
+        for (const child of node.childNodes) collect(child);
+        if (separatesText) finishParagraph();
+      }
+      for (const child of clean.childNodes) collect(child);
+      finishParagraph();
+      if (paragraphs.join('\n').length > 6000) throw new Error('본문은 최대 6,000자까지 쓸 수 있습니다.');
+      if (clean.innerHTML.length > 100000) throw new Error('본문의 서식과 사진을 조금 줄여 주세요.');
+      return { clean, paragraphs, photos };
+    }
+
+    async function save({ clean, photos }) {
+      const bodyPhotos = [];
+      for (const { image, beforeParagraph } of photos) {
+        const src = image.getAttribute('src');
+        const draft = drafts.get(src);
+        if (draft && !draft.url) {
+          photoStatus.textContent = `본문 사진을 저장하고 있습니다. (${bodyPhotos.length + 1}/${photos.length})`;
+          try {
+            draft.url = await window.jachicoopImages.uploadImage(draft.file, server);
+          } catch (error) {
+            photoStatus.textContent = error.message;
+            throw error;
+          }
+        }
+        const url = bodyPhotoUrl(draft?.url ?? src);
+        if (!url) throw new Error('본문 사진의 주소를 확인할 수 없습니다.');
+        image.src = url;
+        bodyPhotos.push({ url, alt: image.alt, beforeParagraph });
+      }
+      const bodyHtml = clean.innerHTML;
+      if (bodyHtml.length > 100000) throw new Error('본문의 서식과 사진을 조금 줄여 주세요.');
+      if (photos.length) photoStatus.textContent = '본문 사진을 모두 저장했습니다.';
+      return { bodyHtml, bodyPhotos };
+    }
+
+    return { read, save };
   }
 
   function readLegacyPosts() {
@@ -421,7 +587,7 @@
       document.querySelector('[data-editor-missing]').hidden = false;
       return;
     }
-    const readBody = setupBodyEditor(form, original);
+    const bodyEditor = setupBodyEditor(form, original);
     const existingImage = form.querySelector('[data-editor-existing-image]');
     const imageAttachment = window.jachicoopImages.setup(form.querySelector('[data-image-attachment]'), server, () => {
       if (imageAttachment.selected) field.removeImage.checked = false;
@@ -512,7 +678,8 @@
         const kind = original?.kind || text('kind');
         const title = text('title');
         const topic = text('topic');
-        const { paragraphs, bodyHtml } = readBody();
+        const body = bodyEditor.read();
+        const { paragraphs } = body;
         if (!Object.hasOwn(boards, kind) || !title || !topic || !paragraphs.length) {
           throw new Error('게시판, 제목, 태그, 본문을 확인해 주세요.');
         }
@@ -523,7 +690,7 @@
         const post = {
           ...original,
           id, kind, title, shortTitle: title, date: text('date'), publishedAt: original?.publishedAt || new Date().toISOString(), topic,
-          summary, paragraphs, bodyHtml,
+          summary, paragraphs,
           alt: text('alt') || `${title} ${boards[kind].image}`,
         };
         if (kind === 'recruitment') {
@@ -552,6 +719,8 @@
           return url;
         });
         post.attachments = [...new Set(urls)].map((url, index) => ({ url, name: existingNames.get(url) ?? `첨부파일 ${index + 1}` }));
+        if (!isAdmin()) return;
+        Object.assign(post, await bodyEditor.save(body));
         if (!isAdmin()) return;
         post.image = await imageAttachment.save() || (removeImage ? '' : safeImage(original?.image));
         if (!isAdmin()) return;

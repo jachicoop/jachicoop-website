@@ -193,6 +193,7 @@ h3 { font-size: 21px; line-height: 1.4; letter-spacing: -.055em; }
 .rich-body { margin-top: 18px; font-family: var(--sans); }
 .rich-body > :is(p, div) + :is(p, div) { margin-top: 1em; }
 .rich-body, .rich-editor { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body-photo { width: auto; max-width: 100%; height: auto; object-fit: contain; margin-block: 1em; }
 .rich-editor [data-font="sans-serif"], .rich-body [data-font="sans-serif"] { font-family: var(--sans); }
 .rich-editor [data-font="serif"], .rich-body [data-font="serif"] { font-family: var(--serif); }
 .rich-editor [data-font="monospace"], .rich-body [data-font="monospace"] { font-family: ui-monospace, 'Courier New', monospace; }
@@ -245,8 +246,13 @@ h3 { font-size: 21px; line-height: 1.4; letter-spacing: -.055em; }
 .format-controls button, .preview-form .format-controls select { border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); padding: 5px 9px; min-height: 36px; font: 700 14px/1.3 var(--sans); }
 .preview-form .format-controls select { width: auto; }
 .format-controls button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-text); }
+.format-controls .insert-body-photos { color: var(--accent-text); border-color: var(--accent-text); }
 .format-controls label { margin-inline-start: 5px; }
 .rich-editor { min-height: 12em; padding: 10px; border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); font: 400 16px/1.65 var(--sans); }
+.editor-body-photo { display: block; width: fit-content; max-width: 100%; margin-block: 12px; }
+.editor-body-photo .body-photo { max-height: 340px; margin: 0; }
+.remove-body-photo { margin-top: 4px; padding: 2px 7px; font-size: 13px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+[data-body-photo-status]:empty { display: none; }
 .preview-form label.post-image-removal, .preview-form .slide-image-controls label { display: flex; align-items: center; gap: 8px; }
 .preview-form .post-image-removal input, .preview-form .slide-image-controls input { width: auto; min-height: 0; }
 .field-optional, .field-required { color: var(--muted); font-size: 12px; font-weight: 500; }
