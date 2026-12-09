@@ -1,8 +1,9 @@
 import { Editor } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
+import { TextAlign } from '@tiptap/extension-text-align';
 import { FontFamily, TextStyle } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
-import { photoAlignments, photoUrl, photoWidth, renderPostBody } from './post-body.mjs';
+import { photoAlignments, photoUrl, photoWidth, renderPostBody, textAlignments } from './post-body.mjs';
 
 const fonts = new Set(['sans-serif', 'serif', 'monospace']);
 const textCommands = { bold: 'toggleBold', underline: 'toggleUnderline' };
@@ -31,6 +32,11 @@ function imageExtension(drafts) {
           default: 'left',
           parseHTML: (element) => photoAlignments.has(element.dataset.photoAlign) ? element.dataset.photoAlign : 'left',
           renderHTML: ({ alignment }) => ({ 'data-photo-align': photoAlignments.has(alignment) ? alignment : 'left' }),
+        },
+        cover: {
+          default: false,
+          parseHTML: (element) => element.hasAttribute('data-photo-cover'),
+          renderHTML: ({ cover }) => cover ? { 'data-photo-cover': '' } : {},
         },
       };
     },
@@ -62,9 +68,12 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   const picker = form.querySelector('[data-body-photo-files]');
   const status = form.querySelector('[data-body-photo-status]');
   const format = [...form.querySelectorAll('[data-format]')];
+  const textAlignmentButtons = [...form.querySelectorAll('[data-text-alignment]')];
   const font = form.querySelector('[data-editor-font]');
   const photoTools = form.querySelector('[data-selected-photo]');
   const widths = photoTools.querySelector('[data-photo-width]');
+  const photoAlt = photoTools.querySelector('[data-photo-alt]');
+  const coverButton = photoTools.querySelector('[data-set-cover-photo]');
   const alignments = [...photoTools.querySelectorAll('[data-photo-alignment]')];
   const drafts = new Map();
   let position = null;
@@ -72,10 +81,16 @@ export function setupTiptapBody(form, original, previousHtml, server) {
 
   function updateTools(editor) {
     for (const button of format) button.setAttribute('aria-pressed', String(editor.isActive(button.dataset.format)));
+    for (const button of textAlignmentButtons) {
+      button.setAttribute('aria-pressed', String(editor.isActive({ textAlign: button.dataset.textAlignment })));
+    }
     const selected = editor.state.selection.node;
     photoTools.hidden = selected?.type.name !== 'image';
     if (photoTools.hidden) return;
     if (document.activeElement !== widths) widths.value = photoWidth(selected.attrs.width) ?? '';
+    if (document.activeElement !== photoAlt) photoAlt.value = selected.attrs.alt ?? '';
+    coverButton.setAttribute('aria-pressed', String(selected.attrs.cover === true));
+    coverButton.textContent = selected.attrs.cover ? '대표 이미지 지정 해제' : '대표 이미지로 지정';
     for (const button of alignments) {
       button.setAttribute('aria-pressed', String(button.dataset.photoAlignment === selected.attrs.alignment));
     }
@@ -92,7 +107,9 @@ export function setupTiptapBody(form, original, previousHtml, server) {
         blockquote: false, bulletList: false, code: false, codeBlock: false, heading: false,
         horizontalRule: false, link: false, orderedList: false, listItem: false, listKeymap: false,
       }),
-      FontFamily, TextStyle, imageExtension(drafts),
+      FontFamily, TextStyle,
+      TextAlign.configure({ types: ['paragraph'], alignments: [...textAlignments], defaultAlignment: 'left' }),
+      imageExtension(drafts),
     ],
     content: initialContent(original, previousHtml),
     editorProps: {
@@ -113,11 +130,14 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   });
   mount.classList.add('tiptap-body-editor');
 
-  for (const button of [...format, ...alignments, insert]) {
+  for (const button of [...format, ...textAlignmentButtons, ...alignments, coverButton, insert]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
   for (const button of format) {
     button.addEventListener('click', () => editor.chain().focus()[textCommands[button.dataset.format]]().run());
+  }
+  for (const button of textAlignmentButtons) {
+    button.addEventListener('click', () => editor.chain().focus().setTextAlign(button.dataset.textAlignment).run());
   }
   font.addEventListener('change', () => {
     if (fonts.has(font.value)) editor.chain().focus().setFontFamily(font.value).run();
@@ -141,6 +161,30 @@ export function setupTiptapBody(form, original, previousHtml, server) {
       return;
     }
     editor.chain().focus().updateAttributes('image', { width, height: null }).run();
+  });
+  photoAlt.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    photoAlt.blur();
+  });
+  photoAlt.addEventListener('change', () => {
+    if (editor.state.selection.node?.type.name === 'image') {
+      editor.commands.updateAttributes('image', { alt: photoAlt.value.trim() });
+    }
+  });
+  coverButton.addEventListener('click', () => {
+    const { node, from } = editor.state.selection;
+    if (node?.type.name !== 'image') return;
+    const cover = node.attrs.cover !== true;
+    editor.chain().focus().command(({ tr }) => {
+      tr.doc.descendants((photo, position) => {
+        if (photo.type.name !== 'image') return;
+        const selected = cover && position === from;
+        if (photo.attrs.cover !== selected) tr.setNodeMarkup(position, undefined, { ...photo.attrs, cover: selected });
+      });
+      return true;
+    }).setNodeSelection(from).run();
+    status.textContent = cover ? '이 사진을 대표 이미지로 지정했습니다.' : '본문 첫 사진을 대표 이미지로 사용합니다.';
   });
   photoTools.querySelector('[data-remove-selected-photo]').addEventListener('click', () => {
     if (editor.state.selection.node?.type.name !== 'image') return;
@@ -201,12 +245,14 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     return { bodyDocument, paragraphs };
   }
 
-  async function save({ bodyDocument }) {
+  async function save({ bodyDocument }, reportProgress) {
     const photos = (bodyDocument.content ?? []).flatMap((node) => node.content ?? []).filter((node) => node.type === 'image');
     for (const [index, image] of photos.entries()) {
       const draft = drafts.get(image.attrs.src);
       if (draft && !draft.url) {
-        status.textContent = `본문 사진을 저장하고 있습니다. (${index + 1}/${photos.length})`;
+        const message = `본문 사진을 업로드하고 있습니다. (${index + 1}/${photos.length})`;
+        status.textContent = message;
+        reportProgress(message);
         try {
           draft.url = await window.jachicoopImages.uploadImage(draft.file, server);
         } catch (error) {
@@ -221,7 +267,9 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     const bodyHtml = renderPostBody(bodyDocument);
     if (bodyHtml.length > 100000) throw new Error('본문의 서식과 사진을 조금 줄여 주세요.');
     if (photos.length) status.textContent = '본문 사진을 모두 저장했습니다.';
-    return { bodyDocument, bodyHtml, bodyPhotos: [] };
+    const coverPhoto = photos.find((photo) => photo.attrs.cover === true) ?? photos[0];
+    const cover = coverPhoto ? { url: coverPhoto.attrs.src, alt: coverPhoto.attrs.alt } : null;
+    return { bodyDocument, bodyHtml, bodyPhotos: [], cover };
   }
 
   return { read, save };

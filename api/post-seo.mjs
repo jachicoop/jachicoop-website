@@ -93,8 +93,11 @@ function renderPost(template, post, id) {
   const dataImage = typeof post.image === 'string' && post.image.length <= 700000
     && /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(post.image);
   const image = dataImage ? post.image : safeUrl(post.image, true);
-  const photo = image
+  const photo = image && post.coverFromBody !== true
     ? `<figure class="post-photo"><img src="${escape(image)}" alt="${escape(post.alt || post.title)}" decoding="async"></figure>`
+    : '';
+  const socialImage = image && !dataImage
+    ? `\n  <meta property="og:image" content="${escape(new URL(image, site).href)}">`
     : '';
   const dateLabel = (value) => typeof value === 'string' ? value.slice(0, 10).replaceAll('-', '.') : '';
   const recruitment = post.recruitment ?? {};
@@ -134,7 +137,7 @@ function renderPost(template, post, id) {
   <meta property="og:type" content="article">
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
-  <meta property="og:url" content="${escape(canonical)}">`)
+  <meta property="og:url" content="${escape(canonical)}">${socialImage}`)
     .replace('data-local-post>', () => `data-local-post data-seed-post="${id}">`)
     .replace(/<a [^>]*data-entry-board[^>]*>[^<]*<\/a>/, () => `<a href="${boardHref}" data-entry-board>${board}</a>`)
     .replace(/data-entry-title>[^<]*</, () => `data-entry-title>${title}<`)

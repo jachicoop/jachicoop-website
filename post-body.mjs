@@ -1,4 +1,5 @@
 export const photoAlignments = new Set(['inline', 'left', 'center', 'right']);
+export const textAlignments = new Set(['left', 'center', 'right']);
 const fonts = new Set(['sans-serif', 'serif', 'monospace']);
 const tags = { bold: 'strong', italic: 'em', strike: 's', underline: 'u' };
 
@@ -28,8 +29,11 @@ function render(node, depth = 0) {
   switch (node.type) {
     case 'doc':
       return content();
-    case 'paragraph':
-      return `<p>${content() || '<br>'}</p>`;
+    case 'paragraph': {
+      const alignment = node.attrs?.textAlign;
+      const style = textAlignments.has(alignment) ? ` style="text-align: ${alignment}"` : '';
+      return `<p${style}>${content() || '<br>'}</p>`;
+    }
     case 'hardBreak':
       return '<br>';
     case 'image': {
@@ -39,7 +43,8 @@ function render(node, depth = 0) {
       const alignment = photoAlignments.has(attrs.alignment) ? attrs.alignment : 'left';
       const width = photoWidth(attrs.width);
       const widthStyle = width ? ` width="${width}" style="width:${width}px"` : '';
-      return `<img class="body-photo" src="${escape(src)}" alt="${escape(String(attrs.alt ?? '').slice(0, 150))}" data-photo-align="${alignment}"${widthStyle} loading="lazy" decoding="async">`;
+      const cover = attrs.cover === true ? ' data-photo-cover=""' : '';
+      return `<img class="body-photo" src="${escape(src)}" alt="${escape(String(attrs.alt ?? '').slice(0, 150))}" data-photo-align="${alignment}"${widthStyle}${cover} loading="lazy" decoding="async">`;
     }
     case 'text': {
       let text = escape(node.text);
