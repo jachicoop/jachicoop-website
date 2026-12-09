@@ -1,18 +1,18 @@
 import { Editor } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import { TextAlign } from '@tiptap/extension-text-align';
-import { FontFamily, TextStyle } from '@tiptap/extension-text-style';
+import { BackgroundColor, Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
-import { photoAlignments, photoUrl, photoWidth, renderPostBody, textAlignments } from './post-body.mjs';
+import { photoAlignments, photoUrl, photoWidth, renderPostBody, textAlignments, textColor, textFontFamily, textFontSize } from './post-body.mjs';
 
-const fonts = new Set(['sans-serif', 'serif', 'monospace']);
 const textCommands = { bold: 'toggleBold', underline: 'toggleUnderline' };
 
 function initialContent(original, previousHtml) {
   const container = document.createElement('template');
   container.innerHTML = renderPostBody(original?.bodyDocument) || previousHtml;
   for (const span of container.content.querySelectorAll('[data-font]')) {
-    if (fonts.has(span.dataset.font)) span.style.fontFamily = span.dataset.font;
+    const family = textFontFamily(span.dataset.font);
+    if (family) span.style.fontFamily = family;
   }
   if (container.content.textContent.trim() || container.content.querySelector('img')) return container.innerHTML;
   for (const text of original?.paragraphs ?? []) {
@@ -70,6 +70,17 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   const format = [...form.querySelectorAll('[data-format]')];
   const textAlignmentButtons = [...form.querySelectorAll('[data-text-alignment]')];
   const font = form.querySelector('[data-editor-font]');
+  const extraStyles = form.querySelector('[data-extra-text-styles]');
+  const fontSize = extraStyles.querySelector('[data-font-size]');
+  const colorTools = [
+    { attribute: 'color', field: 'text-color', set: 'setColor', unset: 'unsetColor' },
+    { attribute: 'backgroundColor', field: 'text-background', set: 'setBackgroundColor', unset: 'unsetBackgroundColor' },
+  ].map((tool) => ({
+    ...tool,
+    picker: extraStyles.querySelector(`[data-${tool.field}]`),
+    apply: extraStyles.querySelector(`[data-apply-${tool.field}]`),
+    clear: extraStyles.querySelector(`[data-clear-${tool.field}]`),
+  }));
   const photoTools = form.querySelector('[data-selected-photo]');
   const widths = photoTools.querySelector('[data-photo-width]');
   const photoAlt = photoTools.querySelector('[data-photo-alt]');
@@ -83,6 +94,16 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     for (const button of format) button.setAttribute('aria-pressed', String(editor.isActive(button.dataset.format)));
     for (const button of textAlignmentButtons) {
       button.setAttribute('aria-pressed', String(editor.isActive({ textAlign: button.dataset.textAlignment })));
+    }
+    const textStyle = editor.getAttributes('textStyle');
+    if (document.activeElement !== font) {
+      const family = textFontFamily(textStyle.fontFamily);
+      font.value = family === 'Pretendard Variable' ? '' : family;
+    }
+    if (document.activeElement !== fontSize) fontSize.value = textFontSize(textStyle.fontSize).slice(0, -2);
+    for (const { attribute, picker } of colorTools) {
+      const current = textColor(textStyle[attribute]);
+      if (current && document.activeElement !== picker) picker.value = current;
     }
     const selected = editor.state.selection.node;
     photoTools.hidden = selected?.type.name !== 'image';
@@ -107,7 +128,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
         blockquote: false, bulletList: false, code: false, codeBlock: false, heading: false,
         horizontalRule: false, link: false, orderedList: false, listItem: false, listKeymap: false,
       }),
-      FontFamily, TextStyle,
+      TextStyle, FontFamily, FontSize, Color, BackgroundColor,
       TextAlign.configure({ types: ['paragraph'], alignments: [...textAlignments], defaultAlignment: 'left' }),
       imageExtension(drafts),
     ],
@@ -129,8 +150,10 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     },
   });
   mount.classList.add('tiptap-body-editor');
+  extraStyles.hidden = false;
 
-  for (const button of [...format, ...textAlignmentButtons, ...alignments, coverButton, insert]) {
+  const colorButtons = colorTools.flatMap(({ apply, clear }) => [apply, clear]);
+  for (const button of [...format, ...textAlignmentButtons, ...colorButtons, ...alignments, coverButton, insert]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
   for (const button of format) {
@@ -140,9 +163,33 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     button.addEventListener('click', () => editor.chain().focus().setTextAlign(button.dataset.textAlignment).run());
   }
   font.addEventListener('change', () => {
-    if (fonts.has(font.value)) editor.chain().focus().setFontFamily(font.value).run();
-    font.selectedIndex = 0;
+    const family = textFontFamily(font.value);
+    if (family) editor.chain().focus().setFontFamily(family).run();
+    else editor.chain().focus().unsetFontFamily().run();
   });
+  fontSize.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    fontSize.blur();
+  });
+  fontSize.addEventListener('change', () => {
+    if (!fontSize.value && !fontSize.validity.badInput) {
+      editor.chain().focus().unsetFontSize().run();
+      return;
+    }
+    const size = textFontSize(`${fontSize.value}px`);
+    if (size) editor.chain().focus().setFontSize(size).run();
+    else fontSize.value = textFontSize(editor.getAttributes('textStyle').fontSize).slice(0, -2);
+  });
+  for (const { picker, apply, clear, set, unset } of colorTools) {
+    function applyColor() {
+      const color = textColor(picker.value);
+      if (color) editor.chain().focus()[set](color).run();
+    }
+    picker.addEventListener('change', applyColor);
+    apply.addEventListener('click', applyColor);
+    clear.addEventListener('click', () => editor.chain().focus()[unset]().run());
+  }
   for (const button of alignments) {
     button.addEventListener('click', () => {
       editor.chain().focus().updateAttributes('image', { alignment: button.dataset.photoAlignment }).run();

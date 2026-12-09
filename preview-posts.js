@@ -61,7 +61,11 @@
   }
 
   const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u'], ['EM', 'em'], ['S', 's']]);
-  const bodyFonts = new Set(['sans-serif', 'serif', 'monospace']);
+  const bodyFonts = new Set([
+    'Pretendard Variable', 'MaruBuri', 'Gowun Dodum', 'Jua', 'sans-serif', 'serif', 'monospace',
+  ]);
+  const bodyFontSize = /^(?:[1-6][0-9]|7[0-2])px$/;
+  const bodyColor = /^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i;
   const bodyPhotoAlignments = new Set(['inline', 'left', 'center', 'right']);
   const textAlignmentCommands = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight' };
 
@@ -77,7 +81,7 @@
           continue;
         }
         if (node.nodeType !== Node.ELEMENT_NODE || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-        if (node.hasAttribute('data-remove-body-photo')) continue;
+        if (node.hasAttribute('data-remove-body-photo') || ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT'].includes(node.tagName)) continue;
         if (node.tagName === 'IMG') {
           const raw = node.getAttribute('src');
           const src = drafts?.has(raw) ? raw : bodyPhotoUrl(raw);
@@ -100,13 +104,21 @@
         }
         const tag = bodyTags.get(node.tagName);
         const font = [node.dataset.font, node.getAttribute('face'), node.style.fontFamily]
+          .map((value) => (value ?? '').trim().replace(/^(['"])(.*)\1$/, '$2'))
           .find((value) => bodyFonts.has(value));
-        if (!tag && !font) {
-          if (!['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT'].includes(node.tagName)) copy(parent, node.childNodes);
+        const { fontSize, color, backgroundColor } = node.style;
+        const keepSize = bodyFontSize.test(fontSize);
+        const keepColor = bodyColor.test(color);
+        const keepBackground = bodyColor.test(backgroundColor);
+        if (!tag && !font && !keepSize && !keepColor && !keepBackground) {
+          copy(parent, node.childNodes);
           continue;
         }
         const safe = el(tag || 'span');
         if (font) safe.dataset.font = font;
+        if (keepSize) safe.style.fontSize = fontSize;
+        if (keepColor) safe.style.color = color;
+        if (keepBackground) safe.style.backgroundColor = backgroundColor;
         if (tag === 'p' || tag === 'div') {
           const alignment = node.style.textAlign || node.getAttribute('align');
           if (Object.hasOwn(textAlignmentCommands, alignment)) safe.style.textAlign = alignment;
@@ -208,8 +220,7 @@
       button.addEventListener('click', () => format(textAlignmentCommands[button.dataset.textAlignment]));
     }
     font.addEventListener('change', () => {
-      if (bodyFonts.has(font.value)) format('fontName', font.value);
-      font.selectedIndex = 0;
+      if (!font.value || bodyFonts.has(font.value)) format('fontName', font.value || 'Pretendard Variable');
     });
     editor.addEventListener('paste', (event) => {
       event.preventDefault();
@@ -814,7 +825,7 @@
     if (!form || !contentReady || editorReady || !isAdmin()) return;
     editorReady = true;
     const enhanced = form.querySelector('[data-selected-photo]')
-      ? await import('./tiptap-post-editor.mjs?v=20261209-publishing').catch((error) => {
+      ? await import('./tiptap-post-editor.mjs?v=20261209-post-fonts').catch((error) => {
         console.error('Unable to load post editor', error);
         return null;
       })

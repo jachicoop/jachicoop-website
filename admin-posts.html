@@ -7,7 +7,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="자치교육사회적협동조합 길잡이의 교육과 활동을 소개합니다.">
   <title>관리자 | 길잡이</title>
-  <link rel="stylesheet" href="styles.css?v=20261209-publishing">
+  <link rel="stylesheet" href="styles.css?v=20261209-text-style">
+  <link rel="stylesheet" href="post-fonts.css">
   <!-- Keep the editor and its extensions on one ProseMirror module graph. -->
   <script type="importmap">
     {
@@ -40,7 +41,7 @@
   <script src="navigation.js" defer></script>
   <script src="content-api.js" defer></script>
   <script src="image-attachment.js" defer></script>
-  <script src="preview-posts.js?v=20261209-publishing" defer></script>
+  <script src="preview-posts.js?v=20261209-post-fonts" defer></script>
   <script src="site.js" defer></script>
 </head>
 <body>
@@ -105,13 +106,34 @@
               <button type="button" data-format="underline" aria-pressed="false"><u>밑줄</u></button>
               <label for="editor-font">글꼴</label>
               <select id="editor-font" data-editor-font>
-                <option value="" selected disabled>선택</option>
-                <option value="sans-serif">고딕체</option>
-                <option value="serif">명조체</option>
+                <option value="">프리텐다드 (기본)</option>
+                <option value="MaruBuri">마루 부리</option>
+                <option value="Gowun Dodum">고운돋움</option>
+                <option value="Jua">주아</option>
+                <option value="sans-serif">노토 산스</option>
+                <option value="serif">노토 세리프</option>
                 <option value="monospace">고정폭</option>
               </select>
               <button type="button" class="insert-body-photos" data-insert-body-photos>사진 넣기</button>
               <input type="file" data-body-photo-files multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+            </div>
+            <div class="format-controls" data-extra-text-styles role="group" aria-label="글자 크기와 색" hidden>
+              <div class="text-style-controls">
+                <label for="editor-font-size">글자 크기(px)</label>
+                <input type="number" id="editor-font-size" data-font-size min="10" max="72" step="1" placeholder="기본">
+              </div>
+              <div class="text-style-controls" role="group" aria-label="글자 색">
+                <label for="editor-text-color">글자 색</label>
+                <input type="color" id="editor-text-color" data-text-color value="#23231d">
+                <button type="button" data-apply-text-color aria-label="글자 색 적용">적용</button>
+                <button type="button" data-clear-text-color aria-label="글자 색을 기본색으로">기본</button>
+              </div>
+              <div class="text-style-controls" role="group" aria-label="글자 배경색">
+                <label for="editor-background-color">글자 배경색</label>
+                <input type="color" id="editor-background-color" data-text-background value="#fff1a8">
+                <button type="button" data-apply-text-background aria-label="글자 배경색 적용">적용</button>
+                <button type="button" data-clear-text-background aria-label="글자 배경색 지우기">지우기</button>
+              </div>
             </div>
             <div class="format-controls paragraph-alignment" role="group" aria-label="문단 정렬">
               <span>문단 정렬</span>
