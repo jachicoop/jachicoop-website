@@ -1,0 +1,18 @@
+{
+  "name": "jachicoop-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild tiptap-post-editor.mjs --bundle --minify --format=esm --target=es2022 --outfile=tiptap-post-editor.bundle.mjs"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-text-style": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.2"
+  }
+}

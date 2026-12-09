@@ -60,8 +60,9 @@
     return node;
   }
 
-  const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u']]);
+  const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u'], ['EM', 'em'], ['S', 's']]);
   const bodyFonts = new Set(['sans-serif', 'serif', 'monospace']);
+  const bodyPhotoAlignments = new Set(['inline', 'left', 'center', 'right']);
 
   function formattedBody(markup, drafts) {
     const source = el('template');
@@ -83,6 +84,12 @@
             const photo = el('img', 'body-photo');
             photo.src = src;
             photo.alt = node.alt.slice(0, 150);
+            if (bodyPhotoAlignments.has(node.dataset.photoAlign)) photo.dataset.photoAlign = node.dataset.photoAlign;
+            const width = Number(node.getAttribute('width'));
+            if (Number.isInteger(width) && width >= 20 && width <= 4096) {
+              photo.width = width;
+              photo.style.width = `${width}px`;
+            }
             photo.loading = 'lazy';
             photo.decoding = 'async';
             parent.append(photo);
@@ -570,7 +577,7 @@
     if (actions.children.length) body.append(actions);
   }
 
-  function setupEditor(form) {
+  function setupEditor(form, enhancedBody) {
     const field = form.elements;
     const status = form.querySelector('[data-editor-status]');
     const submit = form.querySelector('button[type="submit"]');
@@ -587,7 +594,23 @@
       document.querySelector('[data-editor-missing]').hidden = false;
       return;
     }
-    const bodyEditor = setupBodyEditor(form, original);
+    let bodyEditor;
+    if (enhancedBody) {
+      const mount = form.querySelector('#editor-body');
+      const defaultMount = mount.cloneNode(false);
+      const previousHtml = el('div');
+      if (typeof original?.bodyHtml === 'string') previousHtml.append(formattedBody(original.bodyHtml));
+      try {
+        bodyEditor = enhancedBody(form, original, previousHtml.innerHTML, server);
+      } catch (error) {
+        console.error('Unable to start post editor', error);
+        mount.replaceWith(defaultMount);
+      }
+    }
+    if (!bodyEditor && form.querySelector('[data-selected-photo]')) {
+      form.querySelector('[data-body-photo-status]').textContent = '사진 편집 도구를 불러오지 못했습니다. 기본 편집기로 글을 쓸 수 있습니다.';
+    }
+    bodyEditor ??= setupBodyEditor(form, original);
     const existingImage = form.querySelector('[data-editor-existing-image]');
     const imageAttachment = window.jachicoopImages.setup(form.querySelector('[data-image-attachment]'), server, () => {
       if (imageAttachment.selected) field.removeImage.checked = false;
@@ -720,7 +743,9 @@
         });
         post.attachments = [...new Set(urls)].map((url, index) => ({ url, name: existingNames.get(url) ?? `첨부파일 ${index + 1}` }));
         if (!isAdmin()) return;
-        Object.assign(post, await bodyEditor.save(body));
+        const savedBody = await bodyEditor.save(body);
+        Object.assign(post, savedBody);
+        if (!savedBody.bodyDocument) delete post.bodyDocument;
         if (!isAdmin()) return;
         post.image = await imageAttachment.save() || (removeImage ? '' : safeImage(original?.image));
         if (!isAdmin()) return;
@@ -763,10 +788,17 @@
   const form = document.querySelector('[data-post-editor]');
   let contentReady = false;
   let editorReady = false;
-  function setupAuthorizedEditor() {
+  async function setupAuthorizedEditor() {
     if (!form || !contentReady || editorReady || !isAdmin()) return;
     editorReady = true;
-    setupEditor(form);
+    const enhanced = form.querySelector('[data-selected-photo]')
+      ? await import('./tiptap-post-editor.bundle.mjs').catch((error) => {
+        console.error('Unable to load post editor', error);
+        return null;
+      })
+      : null;
+    if (isAdmin()) setupEditor(form, enhanced?.setupTiptapBody);
+    else editorReady = false;
   }
   server?.ready.then(() => {
     contentReady = true;

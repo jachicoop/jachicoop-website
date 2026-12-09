@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import firebaseConfig from '../firebase-config.js';
+import { renderPostBody } from '../post-body.mjs';
 
 const site = 'https://www.jachicoop.com';
 const collection = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/cmsPosts`;
@@ -20,6 +21,7 @@ const hrefFor = (id) => id.startsWith('local-') ? `/entry.html?id=${id}` : `/pos
 function firestoreValue(value) {
   if ('mapValue' in value) return firestoreFields(value.mapValue.fields);
   if ('arrayValue' in value) return (value.arrayValue.values ?? []).map(firestoreValue);
+  if ('integerValue' in value) return Number(value.integerValue);
   return value.stringValue ?? value.booleanValue ?? value.timestampValue ?? null;
 }
 
@@ -56,6 +58,25 @@ function safeUrl(value, allowLocal = false) {
     return '';
   }
   return '';
+}
+
+function renderBody(paragraphs, photos) {
+  if (!Array.isArray(photos) || !photos.length) return paragraphs.map((paragraph) => `<p>${escape(paragraph)}</p>`);
+  const atParagraph = new Map();
+  for (const item of photos) {
+    const url = safeUrl(item?.url);
+    const position = item?.beforeParagraph;
+    if (!url.startsWith('https://ik.imagekit.io/') || !Number.isInteger(position)
+      || position < 0 || position > paragraphs.length) continue;
+    const alt = typeof item.alt === 'string' ? item.alt.slice(0, 150) : '';
+    if (!atParagraph.has(position)) atParagraph.set(position, []);
+    atParagraph.get(position).push(`<img class="body-photo" src="${escape(url)}" alt="${escape(alt)}" loading="lazy" decoding="async">`);
+  }
+
+  const body = paragraphs.flatMap((paragraph, index) => [
+    ...(atParagraph.get(index) ?? []), `<p>${escape(paragraph)}</p>`,
+  ]);
+  return [...body, ...(atParagraph.get(paragraphs.length) ?? [])];
 }
 
 function renderPost(template, post, id) {
@@ -97,8 +118,9 @@ function renderPost(template, post, id) {
   ].filter(Boolean).join('');
   const attachments = Array.isArray(post.attachments) ? post.attachments
     .map((item) => link(item?.url, item?.name)).filter(Boolean) : [];
+  const rich = renderPostBody(post.bodyDocument);
   const body = [
-    photo, ...paragraphs.map((paragraph) => `<p>${escape(paragraph)}</p>`),
+    photo, ...(rich ? [`<div class="rich-body">${rich}</div>`] : renderBody(paragraphs, post.bodyPhotos)),
     factItems && `<dl class="entry-facts">${factItems}</dl>`,
     actions && `<div class="detail-actions">${actions}</div>`,
     attachments.length && `<section class="post-attachments"><h2>첨부파일</h2><ul>${attachments.map((item) => `<li>${item}</li>`).join('')}</ul></section>`,
