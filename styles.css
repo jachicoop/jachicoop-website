@@ -247,6 +247,13 @@ h3 { font-size: 21px; line-height: 1.4; letter-spacing: -.055em; }
 .image-attachment img { width: min(100%, 320px); height: auto; max-height: 220px; object-fit: contain; object-position: left; }
 .image-attachment [data-photo-status]:empty { display: none; }
 .format-controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.post-text-formatting { display: grid; gap: 5px; }
+.post-selection-formatting {
+  position: fixed; inset: auto; z-index: 9; width: max-content;
+  max-width: min(620px, var(--selection-width, calc(100vw - 16px))); overflow: auto;
+  padding: 8px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--paper);
+  box-shadow: 0 5px 18px var(--shadow);
+}
 .format-controls button, .preview-form .format-controls select { border: 1px solid var(--control-line); border-radius: 5px; background: var(--paper); padding: 5px 9px; min-height: 36px; font: 700 14px/1.3 var(--sans); }
 .preview-form .format-controls select { width: auto; }
 .format-controls button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-text); }

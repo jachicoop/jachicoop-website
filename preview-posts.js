@@ -465,7 +465,10 @@
         return updated ? cardFor(updated) : item;
       });
       cards.push(...local.filter((post) => !existing.has(post.id)).map(cardFor));
-      cards.sort((a, b) => (b.dataset.publishedAt ?? '').localeCompare(a.dataset.publishedAt ?? ''));
+      cards.sort((a, b) => {
+        const eventOrder = board === 'activity' ? (b.dataset.date ?? '').localeCompare(a.dataset.date ?? '') : 0;
+        return eventOrder || (b.dataset.publishedAt ?? '').localeCompare(a.dataset.publishedAt ?? '');
+      });
       const limit = Number(grid.dataset.limit);
       const displayed = limit > 0 ? cards.slice(0, limit) : cards;
       if (limit > 0) for (const card of displayed) card.hidden = false;
@@ -825,7 +828,7 @@
     if (!form || !contentReady || editorReady || !isAdmin()) return;
     editorReady = true;
     const enhanced = form.querySelector('[data-selected-photo]')
-      ? await import('./tiptap-post-editor.mjs?v=20261209-post-fonts').catch((error) => {
+      ? await import('./tiptap-post-editor.mjs?v=20261211-selection-tools').catch((error) => {
         console.error('Unable to load post editor', error);
         return null;
       })
