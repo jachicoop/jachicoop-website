@@ -117,3 +117,36 @@ test('메인 사진, 재생 조작부와 스크롤 이동 대상이 함께 배�
   assert.match(read('home.css'), /prefers-reduced-motion:reduce/);
   assert.ok(existsSync(new URL('modules/home-motion.js', root)));
 });
+
+test('다섯 국의 소개, 조직도, 통합검색이 같은 상세 설명을 가리킨다', () => {
+  const org = read('organization.html');
+  const intro = read('origin.html');
+  const search = read('modules/pages.js');
+  const roles = [...org.matchAll(/class="department-role" id="([a-z-]+)">\s*<dt>([^<]+)<\/dt>/g)];
+  assert.equal(roles.length, 5);
+  assert.equal(new Set(roles.map(m => m[1])).size, 5);
+  for (const [, id, name] of roles) {
+    assert.ok(org.includes('href="#' + id + '">' + name + '</a>'), name);
+    assert.ok(intro.includes('href="organization.html#' + id + '">' + name + '</a>'), name);
+    assert.ok(search.includes("'"+name+"','organization.html#"+id+"'"), name);
+  }
+});
+
+test('상단 검색 버튼이 있는 모든 페이지에 메뉴와 검색 모듈이 함께 있다', () => {
+  for (const page of pages) {
+    const html = read(page);
+    if (!html.includes('class="site-header"')) continue;
+    for (const part of ['class="find-open"', 'id="primary-nav"', 'src="navigation.js', 'src="modules/pages.js', 'href="layout.css']) {
+      assert.ok(html.includes(part), page+' '+part);
+    }
+  }
+});
+
+test('조직도 포럼 기록과 메인 기본 행사는 같은 공개 글을 가리킨다',()=>{
+  const rootPage=read('index.html');
+  const slides=JSON.parse(/id="hero-slides" type="application\/json">([^<]+)/.exec(rootPage)[1]);
+  const forum=slides.find(item=>item.title.includes('교육감 공약 포럼'));
+  assert.ok(forum && forum.post.startsWith('entry.html?id=local-'));
+  assert.ok(read('organization.html').includes('href="'+forum.post+'"'));
+  assert.equal(slides.length,(rootPage.match(/<img data-slide-image/g)||[]).length);
+});

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {published, ordered, statusOf, matches, pageOf} from '../modules/posts.js';
+import {published, ordered, statusOf, matches, searchScore, pageOf} from '../modules/posts.js';
 import {renderPostBody, imagesOf, safeLink} from '../post-body.mjs';
 import {GET} from '../api/post-seo.mjs';
 
@@ -73,4 +73,14 @@ test('공개 글 SEO, 삭제 응답, 정관과 사이트맵, 일시 장애',asyn
   t.mock.method(console,'error',()=>{});
   fetch.mock.mockImplementation(async()=>new Response('',{status:403}));
   assert.equal((await request('entry.html?id=local-1')).status,503);
+});
+
+test('붙여 쓴 검색어와 메뉴 이름을 찾고 단어 경계는 보존한다',()=>{
+  const guide={...post,title:'조합원 가입'};
+  assert.equal(searchScore(guide,'조합원가입'),searchScore(guide,'조합원 가입'));
+  assert.ok(matches(guide,{query:'조합원가입'}));
+  assert.ok(matches({...post,title:'교육·협업 문의'},{query:'교육협업문의'}));
+  assert.ok(!matches(post,{query:'포럼교육'}));
+  assert.ok(searchScore({...post,title:'책과 발간물'},'책')>searchScore({...post,title:'정책 제안'},'책'));
+  assert.ok(!matches(post,{query:'교육',topic:'소식'}));
 });

@@ -1,16 +1,22 @@
 import {el,anchor,button,modal} from './dom.js';
-import {published,ordered,boards,href,matches} from './posts.js';
+import {published,ordered,boards,href,searchScore} from './posts.js?v=1222b';
 
 const server=window.jachicoopServer;
 const entry=document.querySelector('[data-local-post]');
 const id=entry?.dataset.seedPost||new URLSearchParams(location.search).get('id');
 
 const pages=[
-  ['길잡이 소개','origin','부서별 사업 연혁 창립 비전'],
-  ['조직도','organization','행정관리국 교육사업국 연구개발국 사회혁신국 대외전략국'],
-  ['정관','charter','조합원 출자 총회 이사회 회계'],
-  ['조합원 가입','member','가입 신청'],['교육·협업 문의','contact','강의 교육 신청'],
-  ['후원 안내','support','후원금'],['개인정보처리방침','privacy','개인정보'],['이용약관','terms','약관']
+  ['길잡이 소개','origin.html','자치교육 은하수학교 부서별 사업 연혁 창립 비전'],
+  ['조직도','organization.html','총회 이사회 감사 사무본부'],
+  ['행정관리국','organization.html#administration','조합원 출자금 회계 예산 결산 정산'],
+  ['대외전략국','organization.html#external-relations','홍보 대외협력 마을공동체 SNS'],
+  ['연구개발국','organization.html#research','조사 교구 자료집 출판 청소년저자'],
+  ['교육사업국','organization.html#education','학생자치 연수 구슬 회복적 서클 청솔의집 자치카드 진로 자기탐구 결마루미래학교'],
+  ['사회혁신국','organization.html#social-innovation','정책예산학교 공약 포럼 공론장'],
+  ...Object.values(boards).map(board=>[board.title,board.href,board===boards.publication?'책 도서 발간물':'']),
+  ['정관','charter.html','조합원 출자 총회 이사회 회계'],
+  ['조합원 가입','member.html','가입 신청'],['교육·협업 문의','contact.html','교육문의 강의 교육신청 협업문의'],
+  ['후원 안내','support.html','후원금'],['개인정보처리방침','privacy.html','개인정보'],['이용약관','terms.html','약관']
 ];
 // Search and the related-post list often open together. Share one request
 // during that interval, and forget it when fresh server data arrives.
@@ -29,33 +35,127 @@ async function allPosts() {
   }
   return listing;
 }
-function search(){
-  const d=modal('통합검색');
+function setupSearch(trigger) {
+  const header=trigger.closest('.header-inner');
+  const nav=header.querySelector('#primary-nav');
+  const mobile=matchMedia('(max-width: 900px)');
+  const field=el('div','','site-search');
+  field.setAttribute('role','search');
+  field.id='site-search';
   const input=el('input');
   input.type='search';
-  input.placeholder='게시글 제목, 본문, 태그 또는 메뉴 이름';
+  input.autocomplete='off';
+  input.placeholder='메뉴, 게시글, 태그 검색';
   input.setAttribute('aria-label','통합검색어');
-  const results=el('div','','results');
-  d.append(input,results);
-  d.showModal();
-  input.focus();
-  let posts,failed=false;
+  const results=el('div','','search-results');
+  const status=el('span','','sr-only');
+  status.setAttribute('role','status');
+  field.append(input,status,results);
+  trigger.before(field);
+  trigger.setAttribute('aria-controls',field.id);
+  let open=false, posts, failed=false, request=0;
+
+  function syncHeader() {
+    header.classList.toggle('searching',open);
+    nav.inert=open;
+    field.inert=!open;
+    for(const el of header.querySelectorAll('.brand,.menu-toggle,.header-action')) {
+      el.inert=open && mobile.matches;
+    }
+    trigger.setAttribute('aria-expanded',String(open));
+    trigger.title=open?'검색 닫기':'통합검색';
+    trigger.setAttribute('aria-label',trigger.title);
+  }
+  function close(restore=false) {
+    if(!open)return;
+    open=false;
+    request++;
+    if(restore)trigger.focus({preventScroll:true});
+    syncHeader();
+    input.value='';
+    results.replaceChildren();
+    status.textContent='';
+  }
   function run(){
     results.replaceChildren();
+    status.textContent='';
     const query=input.value.trim().normalize();
     if (!query) return;
-    const found=pages.filter(([title,,keywords])=>matches({title,paragraphs:[keywords]},{query}));
-    for(const [title,path] of found) results.append(anchor(title,path+'.html'));
-    if (!posts) return results.append(el('p',failed?'게시글 검색에 실패했습니다.':'검색 중입니다.'));
-    for (const p of posts.filter(p=>matches(p,{query}))) {
-      results.append(anchor(boards[p.kind].title+'　·　'+p.title,href(p.id)));
+    const found=[];
+    for(const [title,path,keywords] of pages) {
+      const tags=keywords.split(' ');
+      // A one-letter query such as 책 must not match the last syllable of 정책.
+      const aliases=query.length===1 ? tags.filter(tag=>tag.startsWith(query)) : tags;
+      const score=searchScore({title,paragraphs:aliases},query);
+      if(score) found.push({score,title,path,group:path.includes('#')?'사무본부':'메뉴'});
     }
-    if (!results.children.length) results.append(el('p','검색 결과가 없습니다.'));
+    for(const post of posts||[]) {
+      const score=searchScore(post,query);
+      if(score) found.push({score,title:post.title,path:href(post.id),group:boards[post.kind].title});
+    }
+    // Stable sorting keeps the original public post order for equal matches.
+    found.sort((a,b)=>b.score-a.score);
+    for(const {group,title,path} of found) {
+      const link=anchor('',path);
+      link.append(el('small',group),el('span',title));
+      results.append(link);
+    }
+    const count=results.childElementCount;
+    const note=failed?'게시글을 불러오지 못했습니다.':!posts?'검색 중입니다.':!count?'검색 결과가 없습니다.':'';
+    if(note) results.append(el('p',note));
+    status.textContent=note||'검색 결과 '+count+'건';
+    results.scrollTop=0;
   }
-  input.oninput=run;
-  allPosts().then(data=>{posts=ordered(data);run();}).catch(()=>{failed=true;run();});
+  async function load() {
+    const ticket=++request;
+    posts=null;
+    failed=false;
+    try {
+      const data=await allPosts();
+      if(ticket!==request)return;
+      posts=ordered(data);
+    } catch {
+      if(ticket!==request)return;
+      failed=true;
+    }
+    run();
+  }
+  trigger.addEventListener('click',()=>{
+    if(open)return close(true);
+    open=true;
+    syncHeader();
+    input.focus({preventScroll:true});
+    void load();
+  });
+  input.addEventListener('input',run);
+  field.addEventListener('keydown',e=>{
+    if(e.isComposing)return;
+    const links=[...results.querySelectorAll('a')];
+    if(e.key==='Enter' && e.target===input) {
+      e.preventDefault();
+      links[0]?.click();
+    } else if(e.key==='ArrowDown'||e.key==='ArrowUp') {
+      e.preventDefault();
+      const i=links.indexOf(e.target);
+      if(e.key==='ArrowDown') (links[i+1]||input).focus();
+      else (i<0?links.at(-1):links[i-1]||input)?.focus();
+    }
+  });
+  results.addEventListener('click',e=>{if(e.target.closest('a'))close();});
+  document.addEventListener('keydown',e=>{
+    if(open && e.key==='Escape' && !e.isComposing){e.preventDefault();close(true);}
+  });
+  function outside(e){
+    if(open && !field.contains(e.target) && !trigger.contains(e.target))close();
+  }
+  document.addEventListener('pointerdown',outside);
+  document.addEventListener('focusin',outside);
+  mobile.addEventListener('change',syncHeader);
+  window.addEventListener('jachicoop-content',()=>{if(open)void load();});
+  syncHeader();
 }
-document.querySelector('.find-open')?.addEventListener('click',search);
+const searchTrigger=document.querySelector('.find-open');
+if(searchTrigger)setupSearch(searchTrigger);
 document.querySelector('[data-print]')?.addEventListener('click',()=>window.print());
 
 function gallery(image){

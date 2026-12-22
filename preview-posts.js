@@ -1,6 +1,6 @@
 import {el,formattedBody,setupBodyEditor} from './modules/legacy-body.js';
 import { href as detailHref, ordered, boards, todayInKorea, statusOf, pinned, published } from './modules/posts.js';
-import { boardView } from './modules/board.js';
+import { boardView } from './modules/board.js?v=1222b';
 import { renderPostBody } from './post-body.mjs';
 import catalog from './modules/catalog.js';
 'use strict';
@@ -145,6 +145,12 @@ import catalog from './modules/catalog.js';
       row.replaceChildren(...latest.map(post => {
         const link = el('a', 'resource-item', post.title);
         link.href = detailHref(post.id);
+        const cover = kind === 'publication' && safeImage(post.image);
+        if (cover) {
+          const photo = photoFor(post, cover, 96, 128);
+          photo.alt = '';
+          link.prepend(photo);
+        }
         return link;
       }));
     }

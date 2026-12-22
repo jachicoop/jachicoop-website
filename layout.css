@@ -15,6 +15,56 @@ body, input, textarea, select, button, .subpage :is(h1,h2,h3,h4,h5,dt) { font-fa
 .header-action:hover,.home-page .join-action:hover {background:var(--button-hover);color:white}
 .find-open:hover {color:var(--accent-text)}
 .find-open {display:grid;place-items:center;background:none;border:none;width:40px;height:42px}
+/* The search field and navigation share one grid cell. Only the field is clipped,
+   so the result links can extend below the header without moving the page. */
+.header-inner {position:relative;--menu-time:.36s;--menu-ease:cubic-bezier(.65,0,.22,1)}
+@media(prefers-reduced-motion:no-preference) {
+  .header-inner .mega-panel {
+    transition:grid-template-rows var(--menu-time) var(--menu-ease),opacity .22s ease,visibility 0s linear var(--menu-time);
+  }
+  .header-inner .mega-panel.is-open {transition-delay:0s}
+}
+#primary-nav,.site-search {grid-column:2 / 3;grid-row:1 / 2}
+.find-open {grid-column:3;grid-row:1;position:relative}
+.site-search {position:absolute;inset-inline:0;align-self:center;z-index:3;visibility:hidden;transition:visibility 0s var(--menu-time)}
+.site-search input {
+  display:block;width:100%;min-width:0;height:48px;background:white;color:var(--ink);
+  font:500 18px var(--sans);letter-spacing:-.025em;border:0;border-bottom:2px solid var(--button-orange);
+  padding:0 8px;border-radius:0;clip-path:inset(0 0 0 100%);transition:clip-path var(--menu-time) var(--menu-ease);
+}
+.site-search input::-webkit-search-cancel-button {appearance:none}
+.site-search input:focus-visible {outline:none;border-color:var(--accent-text)}
+.searching .site-search {visibility:visible;transition-delay:0s}
+.searching .site-search input {clip-path:inset(0)}
+.header-inner .top-menu {transition:clip-path var(--menu-time) var(--menu-ease)}
+.searching .top-menu {clip-path:inset(0 100% 0 0)}
+.header-inner:not(.searching) .top-menu {clip-path:inset(-10px)}
+.searching .find-open svg {visibility:hidden}
+.searching .find-open::before,.searching .find-open::after {
+  content:"";position:absolute;background:currentColor;width:22px;height:2px;transform:rotate(45deg);
+}
+.searching .find-open::after {transform:rotate(-45deg)}
+.search-results:not(:empty) {
+  position:absolute;inset:100% 0 auto;max-height:min(52dvh,440px);overflow:auto;overscroll-behavior:contain;
+  background:white;box-shadow:0 10px 24px #2117001c;border:1px solid var(--line);border-top:none;
+}
+.search-results :is(a,p) {display:block;padding:13px 18px;font-size:15px}
+.search-results a+a {border-top:1px solid #eee}
+.search-results a {display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:12px;align-items:baseline}
+.search-results small {font-size:13px;font-weight:600;color:var(--accent-text)}
+@media(max-width:580px) {
+  .search-results a {grid-template-columns:1fr;gap:2px;padding:10px 14px}
+  .search-results small {font-size:12px}
+}
+.search-results a:is(:focus-visible,:hover) {outline-offset:-3px;background:#fff7ed;color:var(--accent-text)}
+@media(max-width:900px){
+  .header-inner {position:static}
+  .site-search {inset:9px 60px auto 14px}
+  .site-search input {height:44px;font-size:16px}
+  .searching :is(.brand,.header-action,.menu-toggle) {visibility:hidden}
+  .searching .find-open {position:absolute;right:14px;top:10px}
+  .search-results:not(:empty) {right:-46px;top:calc(100% + 9px)}
+}
 .page-hero {padding:18px 0 12px}
 .page-hero h1 {font-size:clamp(29px,3.4vw,40px);margin-top:6px;letter-spacing:-.055em}
 .page-body {padding-top:14px}
@@ -137,3 +187,56 @@ body, input, textarea, select, button, .subpage :is(h1,h2,h3,h4,h5,dt) { font-fa
 .collage.individual {display:block}
 .collage.individual img {height:auto;object-fit:contain}
 @media(max-width:600px){.collage:not(.mix){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+@media screen {
+  .subpage:not(.admin-page,.origin-page) .page-hero {padding-block:clamp(24px,3vw,46px) clamp(20px,2.6vw,36px)}
+  .subpage:not(.admin-page) .page-hero h1 {letter-spacing:-.05em;font-weight:700;text-wrap:balance}
+  .subpage:not(.post-page,.admin-page,.origin-page) .page-hero h1 {font-size:clamp(32px,3.5vw,48px)}
+  .subpage .page-breadcrumb {margin-bottom:16px;font-size:13px;letter-spacing:-.015em}
+  .subpage .page-breadcrumb [aria-current] {color:var(--ink)}
+  .subpage .page-breadcrumb span[aria-hidden] {color:#bbb9b1}
+  .subpage:has(.legal) .page-hero .wrap {max-width:830px}
+  .subpage.post-page .page-hero h1 {font-size:clamp(28px,3.2vw,42px);line-height:1.35}
+  .post-page .page-summary {font-size:17px;line-height:1.8}
+  .post-page .post-extras {border-top:1px solid var(--line);padding-top:24px;margin-top:42px}
+  .subpage .page-body:has([data-local-board]) {padding-top:0}
+  .subpage .board-filters {padding-block:18px;border-block:1px solid var(--line);border-radius:0}
+  .subpage [data-local-board] {row-gap:44px}
+  .subpage [data-local-board] .story {border:0;border-radius:0;overflow:visible}
+  .subpage [data-local-board] .story-media {border-radius:3px}
+  .subpage [data-local-board] .story-copy {padding:16px 0 0;gap:7px}
+  .subpage [data-local-board] .story h3 {font-size:clamp(19px,1.8vw,24px);font-weight:700;letter-spacing:-.04em}
+  .subpage [data-local-board] .story-card:focus-visible {outline-offset:5px}
+
+  .subpage [data-local-board] .story:has(.story-type,img[hidden]) {border-top:2px solid var(--ink)}
+  .subpage [data-local-board] :is(.story-type,.story-media:has(img[hidden])) {display:none}
+  .subpage .board-empty {background:#f7f7f4;border:0;padding:clamp(36px,6vw,90px) 18px}
+  .guide-page .wrap {max-width:1020px}
+  .guide-page .page-body {border-top:2px solid var(--ink);padding-top:0}
+  .guide-page .page-section {max-width:none;padding-block:clamp(26px,3.6vw,48px);margin-top:0}
+  .guide-page .page-section+.page-section {border-top:1px solid var(--line)}
+  .guide-page .page-section h2 {font-size:clamp(22px,2.1vw,28px);letter-spacing:-.04em;font-weight:700}
+  .guide-page .page-section p {max-width:700px;line-height:1.85}
+  .guide-page .entry-facts {margin:14px 0 0;border:0;padding:0;gap:10px}
+  .guide-page .entry-facts :is(dt,dd) {font-size:16px}
+  .guide-page .entry-facts a {text-decoration:underline;text-underline-offset:4px}
+  .guide-page .member-type-grid {margin-top:28px}
+  .guide-page .member-type {border:0;border-top:1px solid var(--line);border-radius:0;padding:22px 0}
+}
+@media screen and (min-width:800px) {
+  .guide-page .page-section:not(.member-types) {display:grid;grid-template-columns:30% 1fr;column-gap:4%}
+  .guide-page .page-section:not(.member-types) h2 {grid-column:1;grid-row:1 / span 3}
+  .guide-page .page-section:not(.member-types) > :not(h2) {grid-column:2}
+  .guide-page .entry-facts:first-of-type:nth-child(2) {margin-top:0}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  @keyframes page-intro {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:none}}
+  .subpage:not(.admin-page) .page-hero h1 {animation:page-intro .52s cubic-bezier(.18,.65,.23,1)}
+  .subpage :is(.origin-cover,.organization-diagram) {animation:page-intro .62s .06s backwards}
+  .subpage [data-local-board] .story-media img {transition:transform .55s cubic-bezier(.18,.68,.26,1)}
+  .subpage [data-local-board] .story-card:hover img {transform:scale(1.025)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .site-search,.mega-panel,.header-inner .top-menu,.site-search input {transition:none}
+  .subpage .story-card:hover img {transform:none}
+}

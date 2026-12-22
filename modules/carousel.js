@@ -1,4 +1,4 @@
-import { createPhotoMotion, setupHomeMotion } from './home-motion.js?v=1222';
+import { createPhotoMotion, setupHomeMotion } from './home-motion.js?v=1222b';
 import catalog from './catalog.js';
 import { href, published } from './posts.js';
 
@@ -66,6 +66,9 @@ function setupCarousel(section,adminServer,isAdminMode,watchPhoto) {
   const editorStatus = document.querySelector('#editor-status');
   const [previous, next] = section.querySelectorAll('.slide-arrow');
   const photos = [...section.querySelectorAll('[data-slide-image]')];
+  // Static links and images are usable while the public settings are loading.
+  // A fetched post (including a removed cover) always wins over this snapshot.
+  const initialPhotos = new Map(defaults.map((slide,i) => [slide.post, photos[i]?.getAttribute('src')]));
   const title = section.querySelector('#slide-title');
   const meta = section.querySelector('#slide-meta');
   const photoLink = section.querySelector('.slide-photo-link');
@@ -92,7 +95,7 @@ function setupCarousel(section,adminServer,isAdminMode,watchPhoto) {
   let saving = false;
   let playing = !reducedMotion.matches;
   let countdown;
-  const interval = 5000;
+  const interval = 6500;
   setupHomeMotion(section, reducedMotion);
   const motion = createPhotoMotion(section, reducedMotion, interval);
 
@@ -143,7 +146,7 @@ function setupCarousel(section,adminServer,isAdminMode,watchPhoto) {
         watchPhoto(photo);
       }
       const linked = knownPosts.get(slide.post);
-      const source = slide.imageOverride || linked?.image || '';
+      const source = slide.imageOverride || (linked ? linked.image : initialPhotos.get(slide.post)) || '';
       if ((photo.getAttribute('src') ?? '') !== source) {
         photo.classList.remove('photo-unavailable');
         if (source) photo.src = source;
@@ -216,7 +219,8 @@ function setupCarousel(section,adminServer,isAdminMode,watchPhoto) {
     motion.show(photos, current, animate);
     title.textContent = slide.title;
     meta.textContent = `${slide.place} · ${slide.date.replaceAll('-', '.')}`;
-    setDestination(knownPosts.has(slide.post) ? slide.post : '');
+    const pending = adminServer.contentStatus !== 'ready' && initialPhotos.has(slide.post);
+    setDestination(knownPosts.has(slide.post) || pending ? slide.post : '');
     [...dots.children].forEach((dot, i) => {
       dot.classList.toggle('slide-progress', i === current);
       if (i === current) dot.setAttribute('aria-current', 'true');

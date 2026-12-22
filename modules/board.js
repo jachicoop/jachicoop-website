@@ -1,4 +1,4 @@
-import {matches,ordered,pageOf} from './posts.js';
+import {matches,ordered,pageOf} from './posts.js?v=1222b';
 
 export function boardView(grid,cardFor) {
   const form=document.querySelector('[data-board-filters]');
@@ -59,22 +59,28 @@ export function boardView(grid,cardFor) {
       button('끝',view.pages,page===view.pages);
     }
   }
-  form.onsubmit=e=>{ e.preventDefault(); page=1; draw(); };
+  let timer;
+  form.onsubmit=e=>{ e.preventDefault(); clearTimeout(timer); page=1; draw(); };
   expand.onclick=()=>{ more.hidden=!more.hidden; draw(); };
   form.onreset=e=>{
     e.preventDefault();
+    clearTimeout(timer);
     for(const k of ['query','from','to','topic']) f[k].value='';
     page=1;
     draw();
   };
-  let timer;
   form.oninput=()=>{
     clearTimeout(timer);
     page=1;
     timer=setTimeout(draw,120);
   };
-  form.onchange=()=>{
-    try { localStorage.setItem(key,f.size.value); } catch {}
+  form.onchange=event=>{
+    // The query is filtered on input. Redrawing again on blur removes the
+    // link between pointerdown and click when a reader selects a result.
+    if (event.target === f.query) return;
+    if (event.target === f.size) {
+      try { localStorage.setItem(key,f.size.value); } catch {}
+    }
     clearTimeout(timer);
     page=1;
     draw();

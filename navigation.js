@@ -58,6 +58,7 @@
   header.addEventListener('focusout', (event) => {
     if (!header.contains(event.relatedTarget)) setMenu();
   });
+  header.querySelector('.find-open').addEventListener('click', () => setMenu());
   header.querySelector('.header-action').addEventListener('focus', () => setMenu());
   document.addEventListener('click', (event) => {
     if (!event.target.closest('#primary-nav, .menu-toggle') || event.target.closest('#mega-menu a')) {

@@ -78,7 +78,7 @@ window.addEventListener('preview-posts-updated', syncAdminControls);
 
 for (const photo of document.images) watchPhoto(photo);
 if(document.querySelector('.hero-carousel')) {
-  import('./modules/carousel.js?v=1222').then(({startCarousel})=>startCarousel(adminServer,isAdminMode,watchPhoto));
+  import('./modules/carousel.js?v=1222b').then(({startCarousel})=>startCarousel(adminServer,isAdminMode,watchPhoto));
 }
 
 function watchPhoto(photo) {

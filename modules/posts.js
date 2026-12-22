@@ -36,10 +36,25 @@ export function ordered(posts,kind,home=false,day=todayInKorea()) {
   });
 }
 
+// Ignore spaces and middle dots within each field, never across two fields.
+function compactText(text) {
+  return String(text ?? '').normalize().toLowerCase().replace(/[\s·ㆍ]+/gu,'');
+}
+export function searchScore(post,query) {
+  const title=compactText(post.title);
+  const phrase=compactText(query);
+  if (!phrase) return 0;
+  if (title === phrase) return 5;
+  if (title.startsWith(phrase)) return 4;
+  if (title.includes(phrase)) return 3;
+  const details=[post.topic,post.summary,...post.paragraphs].map(compactText);
+  if (details.includes(phrase)) return 2;
+  const words=query.trim().split(/\s+/).map(compactText).filter(Boolean);
+  return words.every(word=>title.includes(word)||details.some(text=>text.includes(word))) ? 1 : 0;
+}
 export function matches(post,{query='',topic='',from='',to=''}) {
   if (topic && post.topic!==topic || from && post.date<from || to && post.date>to) return false;
-  const value=[post.title,post.topic,post.summary,...post.paragraphs].join(' ').normalize().toLowerCase();
-  return query.trim().normalize().toLowerCase().split(/\s+/).every(word=>value.includes(word));
+  return !query.trim() || searchScore(post,query)>0;
 }
 export function pageOf(list,size,requested) {
   const pages=size ? Math.ceil(list.length/size) : 1;
