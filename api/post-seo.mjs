@@ -1,3 +1,4 @@
+import { boards, statusOf, href } from '../modules/posts.js';
 import { readFile } from 'node:fs/promises';
 import firebaseConfig from '../firebase-config.js';
 import { renderPostBody } from '../post-body.mjs';
@@ -5,18 +6,12 @@ import { renderPostBody } from '../post-body.mjs';
 const site = 'https://www.jachicoop.com';
 const collection = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/cmsPosts`;
 const postId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const boards = {
-  activity: ['활동 기록', 'activity-board.html'],
-  recruitment: ['행사 신청', 'participation-guide.html'],
-  publication: ['책과 발간물', 'publications-board.html'],
-  notice: ['공지사항', 'notices.html'],
-};
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
 const readEntry = () => readFile(new URL('../entry.html', import.meta.url), 'utf8');
 const readSitemap = () => readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
-const hrefFor = (id) => id.startsWith('local-') ? `/entry.html?id=${id}` : `/post-${id}.html`;
+const hrefFor = id => '/' + href(id);
 
 function firestoreValue(value) {
   if ('mapValue' in value) return firestoreFields(value.mapValue.fields);
@@ -80,7 +75,7 @@ function renderBody(paragraphs, photos) {
 }
 
 function renderPost(template, post, id) {
-  const [board, boardHref] = boards[post.kind];
+  const {title:board,href:boardHref} = boards[post.kind];
   const title = escape(post.title);
   const paragraphs = post.paragraphs.filter((paragraph) => typeof paragraph === 'string' && paragraph.trim());
   const bodyText = [...paragraphs.join(' ').replace(/\s+/g, ' ').trim()];
@@ -102,12 +97,12 @@ function renderPost(template, post, id) {
   const dateLabel = (value) => typeof value === 'string' ? value.slice(0, 10).replaceAll('-', '.') : '';
   const recruitment = post.recruitment ?? {};
   const publication = post.publication ?? {};
-  const koreanDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
-  const closed = Boolean(recruitment.closed || (recruitment.deadline && recruitment.deadline < koreanDate));
+  const status = statusOf(post);
+  const closed = status !== '모집 중';
   const facts = post.kind === 'recruitment' ? [
     ['행사 날짜', [dateLabel(post.date), recruitment.eventTime].filter(Boolean).join(' ')],
     ['장소', recruitment.place], ['대상', recruitment.audience], ['신청 마감', dateLabel(recruitment.deadline)],
-    ['모집 상태', closed ? '모집 마감' : '모집 중'],
+    ['모집 상태', status],
   ] : post.kind === 'publication' ? [
     ['발행처', publication.publisher], [publication.dateLabel || '발간일', dateLabel(post.date)], ['열람 안내', publication.accessText],
   ] : [];
@@ -201,7 +196,7 @@ const minimalEntry = `<!doctype html>
 <link rel="stylesheet" href="/styles.css">
 <link rel="icon" href="/favicon.ico">
 <script src="/content-api.js" defer></script>
-<script src="/preview-posts.js" defer></script>
+<script type="module" src="/preview-posts.js?v=1217"></script>
 <script src="/site.js" defer></script>
 <main class="wrap page-body" data-local-post>
   <nav class="page-breadcrumb"><a href="/">길잡이 홈</a><a href="/activity-board.html" data-entry-board>게시판</a></nav>

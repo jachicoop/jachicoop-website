@@ -1,13 +1,19 @@
-import { Editor, posToDOMRect } from '@tiptap/core';
+import { collageNode, configureGroup, clearCovers } from './modules/collage.js';
+import { iconButtons, editLink, shortcuts } from './modules/toolbar.js';
+import { imagesOf, safeLink } from './post-body.mjs';
+import {copyFormattingToolbar,followTextSelection,textFormattingTools} from './modules/selection.js';
+import { Editor } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { BackgroundColor, Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
 import { photoAlignments, photoUrl, photoWidth, renderPostBody, textAlignments, textColor, textFontFamily, textFontSize } from './post-body.mjs';
 
-const textCommands = { bold: 'toggleBold', underline: 'toggleUnderline' };
+const textCommands = { bold:'toggleBold', underline:'toggleUnderline', italic:'toggleItalic', strike:'toggleStrike' };
 
 function initialContent(original, previousHtml) {
+  // Re-parsing HTML would discard the collage attributes.
+  if (original?.bodyDocument?.type==='doc') return original.bodyDocument;
   const container = document.createElement('template');
   container.innerHTML = renderPostBody(original?.bodyDocument) || previousHtml;
   for (const span of container.content.querySelectorAll('[data-font]')) {
@@ -62,124 +68,13 @@ function imageExtension(drafts) {
   });
 }
 
-function copyFormattingToolbar(toolbar) {
-  const menu = toolbar.cloneNode(true);
-  menu.hidden = true;
-  menu.removeAttribute('data-post-text-formatting');
-  menu.classList.add('post-selection-formatting');
-  menu.setAttribute('role', 'group');
-  menu.setAttribute('aria-label', '선택한 글자 서식');
-  for (const control of menu.querySelectorAll('[data-insert-body-photos], [data-body-photo-files]')) control.remove();
-  for (const control of menu.querySelectorAll('[id]')) control.id += '-selection';
-  for (const label of menu.querySelectorAll('label[for]')) label.htmlFor += '-selection';
-  return menu;
-}
-
-function followTextSelection(editor, menu, mount) {
-  const lifecycle = new AbortController();
-  const { signal } = lifecycle;
-  const viewport = window.visualViewport;
-  const header = document.querySelector('.site-header');
-  let frame = 0;
-  let dragging = false;
-
-  function updatePosition() {
-    frame = 0;
-    const { selection, doc } = editor.state;
-    const focused = editor.view.hasFocus() || menu.contains(document.activeElement);
-    if (dragging || !focused || selection.empty || selection.node || !doc.textBetween(selection.from, selection.to).trim()) {
-      menu.hidden = true;
-      return;
-    }
-
-    const offsetTop = viewport?.offsetTop ?? 0;
-    const offsetLeft = viewport?.offsetLeft ?? 0;
-    const left = offsetLeft + 8;
-    const right = offsetLeft + (viewport?.width ?? window.innerWidth) - 8;
-    const top = Math.max(offsetTop, header?.getBoundingClientRect().bottom ?? 0) + 8;
-    const bottom = offsetTop + (viewport?.height ?? window.innerHeight) - 8;
-    const selected = posToDOMRect(editor.view, selection.from, selection.to);
-    if (bottom <= top || selected.bottom < top || selected.top > bottom) {
-      menu.hidden = true;
-      return;
-    }
-
-    menu.style.setProperty('--selection-width', `${right - left}px`);
-    menu.style.maxHeight = `${bottom - top}px`;
-    menu.hidden = false;
-    const { width, height } = menu.getBoundingClientRect();
-    const x = (selected.left + selected.right - width) / 2;
-    const above = selected.top - height - 8;
-    const below = selected.bottom + 8;
-    const y = above >= top ? above : below;
-    menu.style.left = `${Math.max(left, Math.min(x, right - width))}px`;
-    menu.style.top = `${Math.max(top, Math.min(y, bottom - height))}px`;
-  }
-
-  function schedulePosition() {
-    if (!frame) frame = requestAnimationFrame(updatePosition);
-  }
-
-  function stopDragging() {
-    if (!dragging) return;
-    dragging = false;
-    schedulePosition();
-  }
-
-  mount.addEventListener('pointerdown', () => {
-    dragging = true;
-    schedulePosition();
-  }, { signal });
-  window.addEventListener('pointerup', stopDragging, { signal });
-  window.addEventListener('pointercancel', stopDragging, { signal });
-  window.addEventListener('scroll', schedulePosition, { signal, passive: true, capture: true });
-  window.addEventListener('resize', schedulePosition, { signal, passive: true });
-  viewport?.addEventListener('resize', schedulePosition, { signal, passive: true });
-  viewport?.addEventListener('scroll', schedulePosition, { signal, passive: true });
-  menu.addEventListener('focusin', schedulePosition, { signal });
-  menu.addEventListener('focusout', schedulePosition, { signal });
-  menu.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    editor.commands.focus(editor.state.selection.head);
-    menu.hidden = true;
-  }, { signal });
-  editor.on('selectionUpdate', schedulePosition);
-  editor.on('update', schedulePosition);
-  editor.on('focus', schedulePosition);
-  editor.on('blur', schedulePosition);
-  editor.on('destroy', () => {
-    lifecycle.abort();
-    cancelAnimationFrame(frame);
-    menu.remove();
-  });
-}
-
-function textFormattingTools(toolbar) {
-  const extraStyles = toolbar.querySelector('[data-extra-text-styles]');
-  return {
-    format: [...toolbar.querySelectorAll('[data-format]')],
-    font: toolbar.querySelector('[data-editor-font]'),
-    fontSize: extraStyles.querySelector('[data-font-size]'),
-    extraStyles,
-    colorTools: [
-      { attribute: 'color', field: 'text-color', set: 'setColor', unset: 'unsetColor' },
-      { attribute: 'backgroundColor', field: 'text-background', set: 'setBackgroundColor', unset: 'unsetBackgroundColor' },
-    ].map((tool) => ({
-      ...tool,
-      picker: extraStyles.querySelector(`[data-${tool.field}]`),
-      apply: extraStyles.querySelector(`[data-apply-${tool.field}]`),
-      clear: extraStyles.querySelector(`[data-clear-${tool.field}]`),
-    })),
-  };
-}
-
 export function setupTiptapBody(form, original, previousHtml, server) {
   const mount = form.querySelector('#editor-body');
   const insert = form.querySelector('[data-insert-body-photos]');
   const picker = form.querySelector('[data-body-photo-files]');
   const status = form.querySelector('[data-body-photo-status]');
   const toolbar = form.querySelector('[data-post-text-formatting]');
+  iconButtons(form);
   const selectionToolbar = copyFormattingToolbar(toolbar);
   const textToolbars = [toolbar, selectionToolbar].map(textFormattingTools);
   const textAlignmentButtons = [...form.querySelectorAll('[data-text-alignment]')];
@@ -200,7 +95,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     const family = textFontFamily(textStyle.fontFamily);
     for (const { format, font, fontSize, colorTools } of textToolbars) {
       for (const button of format) button.setAttribute('aria-pressed', String(editor.isActive(button.dataset.format)));
-      if (document.activeElement !== font) font.value = family === 'Pretendard Variable' ? '' : family;
+      if (document.activeElement !== font) font.value = family === 'sans-serif' ? '' : family;
       if (document.activeElement !== fontSize) fontSize.value = textFontSize(textStyle.fontSize).slice(0, -2);
       for (const { attribute, picker } of colorTools) {
         const current = textColor(textStyle[attribute]);
@@ -228,11 +123,13 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     extensions: [
       StarterKit.configure({
         blockquote: false, bulletList: false, code: false, codeBlock: false, heading: false,
-        horizontalRule: false, link: false, orderedList: false, listItem: false, listKeymap: false,
+        horizontalRule: false,
+        link: { openOnClick:false, autolink:true, linkOnPaste:true, defaultProtocol:'https',
+          isAllowedUri:value=>Boolean(safeLink(value)) }, orderedList: false, listItem: false, listKeymap: false,
       }),
       TextStyle, FontFamily, FontSize, Color, BackgroundColor,
       TextAlign.configure({ types: ['paragraph'], alignments: [...textAlignments], defaultAlignment: 'left' }),
-      imageExtension(drafts),
+      imageExtension(drafts), collageNode(drafts),
     ],
     content: initialContent(original, previousHtml),
     editorProps: {
@@ -240,6 +137,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
         role: 'textbox', 'aria-multiline': 'true', 'aria-required': 'true',
         'aria-labelledby': 'editor-body-label', 'aria-describedby': 'editor-body-help',
       },
+      handleKeyDown: (_,event)=>shortcuts(editor,event),
       handleClickOn(view, pos, node, nodePos, event) {
         if (node.type.name !== 'image' || event.target.tagName !== 'IMG') return false;
         editor.commands.setNodeSelection(nodePos);
@@ -253,6 +151,11 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   });
   mount.classList.add('tiptap-body-editor');
 
+  for (const tools of [toolbar,selectionToolbar]) {
+    for (const b of tools.querySelectorAll('[data-link],[data-unset]')) b.onmousedown=e=>e.preventDefault();
+    tools.querySelector('[data-link]').onclick=()=>editLink(editor);
+    tools.querySelector('[data-unset]').onclick=()=>editor.chain().focus().unsetAllMarks().unsetTextAlign().run();
+  }
   for (const button of [...textAlignmentButtons, ...alignments, coverButton, insert]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
@@ -329,6 +232,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     const { node, from } = editor.state.selection;
     if (node?.type.name !== 'image') return;
     const cover = node.attrs.cover !== true;
+    if (cover) clearCovers(editor);
     editor.chain().focus().command(({ tr }) => {
       tr.doc.descendants((photo, position) => {
         if (photo.type.name !== 'image') return;
@@ -365,8 +269,12 @@ export function setupTiptapBody(form, original, previousHtml, server) {
           drafts.set(src, { file: prepared });
           photos.push({
             type: 'image',
-            attrs: { src, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 150), alignment: 'inline' },
+            attrs: { src, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 150), alignment: 'inline', width: Math.max(60,Math.round(mount.clientWidth*0.65)) },
           });
+          const img = new window.Image();
+          img.src = src;
+          await img.decode().catch(()=>{});
+          if(img.naturalHeight>0)photos.at(-1).attrs.ratio=img.naturalWidth/img.naturalHeight;
         } catch (error) {
           URL.revokeObjectURL(src);
           failed++;
@@ -375,10 +283,14 @@ export function setupTiptapBody(form, original, previousHtml, server) {
       }
       if (photos.length) {
         const at = position ?? editor.state.selection.to;
-        editor.chain().focus().setTextSelection(at).insertContent(photos).run();
+        if (photos.length === 1) {
+          delete photos[0].attrs.ratio;
+          editor.chain().focus().setTextSelection(at).insertContent(photos).run();
+        }
+        else configureGroup(editor,drafts,at,{photos:photos.map(p=>p.attrs)});
       }
       status.textContent = [
-        photos.length ? `사진 ${photos.length}장을 넣었습니다.` : '',
+        photos.length ? `사진 ${photos.length}장을 준비했습니다.` : '',
         failed ? `사진 ${failed}장을 넣지 못했습니다. ${reason}` : '',
       ].filter(Boolean).join(' ');
     } finally {
@@ -392,7 +304,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
 
   function read() {
     if (preparing) throw new Error('사진 확인이 끝난 뒤 저장해 주세요.');
-    const bodyDocument = editor.getJSON();
+    const bodyDocument = structuredClone(editor.getJSON());
     const paragraphs = editor.getText({ blockSeparator: '\n', textSerializers: { image: () => ' ' } })
       .split(/\n+/).map((line) => line.trim()).filter(Boolean);
     if (paragraphs.join('\n').length > 6000) throw new Error('본문은 최대 6,000자까지 쓸 수 있습니다.');
@@ -401,7 +313,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   }
 
   async function save({ bodyDocument }, reportProgress) {
-    const photos = (bodyDocument.content ?? []).flatMap((node) => node.content ?? []).filter((node) => node.type === 'image');
+    const photos = imagesOf(bodyDocument).map(attrs=>({attrs}));
     for (const [index, image] of photos.entries()) {
       const draft = drafts.get(image.attrs.src);
       if (draft && !draft.url) {
@@ -427,5 +339,15 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     return { bodyDocument, bodyHtml, bodyPhotos: [], cover };
   }
 
-  return { read, save };
+  return {
+    read, save, editor, drafts,
+    snapshot:()=>editor.getJSON(),
+    preview:()=>renderPostBody(editor.getJSON(),drafts),
+    restore(doc){ editor.commands.setContent(doc); },
+    insertText(lines){
+      editor.chain().focus().insertContent(lines.map(text=>({
+        type:'paragraph',content:text?[{type:'text',text}]:[],
+      }))).run();
+    },
+  };
 }

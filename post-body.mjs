@@ -1,5 +1,5 @@
 export const photoAlignments = new Set(['inline', 'left', 'center', 'right']);
-export const textAlignments = new Set(['left', 'center', 'right']);
+export const textAlignments = new Set(['left', 'center', 'right','justify']);
 export const textFonts = new Set([
   'Pretendard Variable', 'MaruBuri', 'Gowun Dodum', 'Jua', 'sans-serif', 'serif', 'monospace',
 ]);
@@ -62,10 +62,54 @@ function renderTextStyle(text, attrs = {}) {
   return font || style ? `<span${font}${style}>${text}</span>` : text;
 }
 
-function render(node, depth = 0) {
+export function safeLink(value) {
+  try {
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
+export function imagesOf(doc) {
+  const result = [];
+  for (const paragraph of doc?.content || []) {
+    for (const node of paragraph.content || []) {
+      if (node.type === 'image') result.push(node.attrs);
+      if (node.type === 'collage') result.push(...node.attrs.photos);
+    }
+  }
+  return result;
+}
+
+// The server never passes a blob map. Object URLs are valid only in an editor preview.
+function source(url, local) {
+  return local?.has(url) ? url : photoUrl(url);
+}
+export function renderCollage(attrs, local) {
+  if (!Array.isArray(attrs?.photos)) return '';
+  const {photos,layout} = attrs;
+  const clamp = (n, fallback, min=0,max=100) => Math.min(max,Math.max(min,Number.isFinite(+n)?+n:fallback));
+  const cols = layout==='two'?2:layout==='three'||layout==='mix'?3:
+    layout==='grid'?Math.ceil(Math.sqrt(photos.length)):
+    photos.length===2 || photos.length===4 || photos.filter(p=>p?.ratio>1.3).length>photos.length/2 ? 2:3;
+  const rules = [
+    '--columns:'+Math.min(4,cols), 'gap:'+clamp(attrs.gap,6,0,24)+'px',
+    'width:'+clamp(attrs.width,90,25)+'%',
+    'margin-inline:'+({left:'0 auto',right:'auto 0'}[attrs.alignment]||'auto'),
+  ];
+  const items = photos.map(p=>{
+    const src=source(p?.src,local);
+    if(!src)return '';
+    return '<img loading="lazy" src="'+escape(src)+'" alt="'+escape(p.alt)+'" style="object-position:'+clamp(p.x,50)+'% '+clamp(p.y,50)+'%">';
+  }).join('');
+  const mode=layout==='mix'?' mix':layout==='single'?' individual':'';
+  return items?'<span class="collage'+mode+'" style="'+escape(rules.join(';'))+'">'+items+'</span>':'';
+}
+
+function render(node, depth = 0, local) {
   if (!node || depth > 10) return '';
   const content = () => Array.isArray(node.content)
-    ? node.content.map((child) => render(child, depth + 1)).join('') : '';
+    ? node.content.map((child) => render(child, depth + 1, local)).join('') : '';
   switch (node.type) {
     case 'doc':
       return content();
@@ -76,9 +120,10 @@ function render(node, depth = 0) {
     }
     case 'hardBreak':
       return '<br>';
+    case 'collage': return renderCollage(node.attrs,local);
     case 'image': {
       const attrs = node.attrs ?? {};
-      const src = photoUrl(attrs.src);
+      const src = source(attrs.src,local);
       if (!src) return '';
       const alignment = photoAlignments.has(attrs.alignment) ? attrs.alignment : 'left';
       const width = photoWidth(attrs.width);
@@ -91,6 +136,10 @@ function render(node, depth = 0) {
       if (!Array.isArray(node.marks)) return text;
       for (const mark of node.marks.slice(0, 8)) {
         if (Object.hasOwn(tags, mark?.type)) text = `<${tags[mark.type]}>${text}</${tags[mark.type]}>`;
+        if (mark?.type === 'link' && safeLink(mark.attrs?.href)) {
+          const target = mark.attrs.target === '_self' ? '_self':'_blank';
+          text = '<a href="'+escape(safeLink(mark.attrs.href))+'" target="'+target+'" rel="noopener noreferrer">'+text+'</a>';
+        }
         if (mark?.type === 'textStyle') text = renderTextStyle(text, mark.attrs ?? {});
       }
       return text;
@@ -100,6 +149,6 @@ function render(node, depth = 0) {
   }
 }
 
-export function renderPostBody(document) {
-  return document?.type === 'doc' ? render(document) : '';
+export function renderPostBody(document, local) {
+  return document?.type === 'doc' ? render(document, 0, local) : '';
 }

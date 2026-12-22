@@ -12,6 +12,7 @@
     { "src": "^/sitemap\\.xml$", "dest": "/api/post-seo?mode=sitemap" },
     { "src": "^/entry\\.html$", "dest": "/api/post-seo?mode=entry" },
     { "src": "^/post-([a-z0-9-]+)\\.html$", "dest": "/api/post-seo?mode=built-in&seed=$1" },
+    { "src": "^/(?:tests/.*|docs/.*|firestore\\.rules|README\\.md)$", "status": 404 },
     { "handle": "filesystem" }
   ]
 }

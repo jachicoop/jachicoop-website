@@ -1,26 +1,16 @@
+import {el,formattedBody,setupBodyEditor} from './modules/legacy-body.js';
+import { href as detailHref, ordered, boards, todayInKorea, statusOf, pinned, published } from './modules/posts.js';
+import { boardView } from './modules/board.js';
+import { renderPostBody } from './post-body.mjs';
+import catalog from './modules/catalog.js';
 'use strict';
 
 (() => {
   const storagePrefix = 'jachicoop-preview-post:';
   const postIdFormat = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  const boards = {
-    activity: { title: '활동 기록', href: 'activity-board.html', date: '활동 날짜', image: '활동 사진' },
-    recruitment: { title: '행사 신청', href: 'participation-guide.html', date: '행사 날짜', image: '모집 포스터' },
-    publication: { title: '책과 발간물', href: 'publications-board.html', date: '발간 날짜', image: '표지 이미지' },
-    notice: { title: '공지사항', href: 'notices.html', date: '공지 날짜', image: '첨부 이미지' },
-  };
   const server = window.jachicoopServer;
-  const isLocalId = (id) => id.startsWith('local-');
   const isAdmin = () => Boolean(server?.isAdmin);
   const params = new URLSearchParams(location.search);
-
-  function todayInKorea() {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(new Date());
-    const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-    return `${date.year}-${date.month}-${date.day}`;
-  }
 
   function httpsUrl(value) {
     try {
@@ -40,310 +30,8 @@
     return httpsUrl(value);
   }
 
-  function bodyPhotoUrl(value) {
-    const url = httpsUrl(value);
-    return url.startsWith('https://ik.imagekit.io/') ? url : '';
-  }
-
   function dateLabel(value) {
     return typeof value === 'string' ? value.slice(0, 10).replaceAll('-', '.') : '';
-  }
-
-  function detailHref(id) {
-    return isLocalId(id) ? `entry.html?id=${encodeURIComponent(id)}` : `post-${encodeURIComponent(id)}.html`;
-  }
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (typeof text === 'string') node.textContent = text;
-    return node;
-  }
-
-  const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u'], ['EM', 'em'], ['S', 's']]);
-  const bodyFonts = new Set([
-    'Pretendard Variable', 'MaruBuri', 'Gowun Dodum', 'Jua', 'sans-serif', 'serif', 'monospace',
-  ]);
-  const bodyFontSize = /^(?:[1-6][0-9]|7[0-2])px$/;
-  const bodyColor = /^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i;
-  const bodyPhotoAlignments = new Set(['inline', 'left', 'center', 'right']);
-  const textAlignmentCommands = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight' };
-
-  function formattedBody(markup, drafts) {
-    const source = el('template');
-    source.innerHTML = markup;
-    const result = document.createDocumentFragment();
-
-    function copy(parent, nodes) {
-      for (const node of nodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          parent.append(node.textContent);
-          continue;
-        }
-        if (node.nodeType !== Node.ELEMENT_NODE || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-        if (node.hasAttribute('data-remove-body-photo') || ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT'].includes(node.tagName)) continue;
-        if (node.tagName === 'IMG') {
-          const raw = node.getAttribute('src');
-          const src = drafts?.has(raw) ? raw : bodyPhotoUrl(raw);
-          if (src) {
-            const photo = el('img', 'body-photo');
-            photo.src = src;
-            photo.alt = node.alt.slice(0, 150);
-            if (bodyPhotoAlignments.has(node.dataset.photoAlign)) photo.dataset.photoAlign = node.dataset.photoAlign;
-            if (node.hasAttribute('data-photo-cover')) photo.dataset.photoCover = '';
-            const width = Number(node.getAttribute('width'));
-            if (Number.isInteger(width) && width >= 20 && width <= 4096) {
-              photo.width = width;
-              photo.style.width = `${width}px`;
-            }
-            photo.loading = 'lazy';
-            photo.decoding = 'async';
-            parent.append(photo);
-          }
-          continue;
-        }
-        const tag = bodyTags.get(node.tagName);
-        const font = [node.dataset.font, node.getAttribute('face'), node.style.fontFamily]
-          .map((value) => (value ?? '').trim().replace(/^(['"])(.*)\1$/, '$2'))
-          .find((value) => bodyFonts.has(value));
-        const { fontSize, color, backgroundColor } = node.style;
-        const keepSize = bodyFontSize.test(fontSize);
-        const keepColor = bodyColor.test(color);
-        const keepBackground = bodyColor.test(backgroundColor);
-        if (!tag && !font && !keepSize && !keepColor && !keepBackground) {
-          copy(parent, node.childNodes);
-          continue;
-        }
-        const safe = el(tag || 'span');
-        if (font) safe.dataset.font = font;
-        if (keepSize) safe.style.fontSize = fontSize;
-        if (keepColor) safe.style.color = color;
-        if (keepBackground) safe.style.backgroundColor = backgroundColor;
-        if (tag === 'p' || tag === 'div') {
-          const alignment = node.style.textAlign || node.getAttribute('align');
-          if (Object.hasOwn(textAlignmentCommands, alignment)) safe.style.textAlign = alignment;
-        }
-        copy(safe, node.childNodes);
-        parent.append(safe);
-      }
-    }
-
-    copy(result, source.content.childNodes);
-    return result;
-  }
-
-  function setupBodyEditor(form, original) {
-    const editor = form.querySelector('#editor-body');
-    const buttons = [...form.querySelectorAll('[data-format]')];
-    const alignmentButtons = [...form.querySelectorAll('[data-text-alignment]')];
-    const font = form.querySelector('[data-editor-font]');
-    const insertPhotos = form.querySelector('[data-insert-body-photos]');
-    const picker = form.querySelector('[data-body-photo-files]');
-    const photoStatus = form.querySelector('[data-body-photo-status]');
-    const drafts = new Map();
-    let range;
-    let photoRange;
-    let preparing = false;
-    const saved = typeof original?.bodyHtml === 'string' ? formattedBody(original.bodyHtml) : null;
-    if (saved?.textContent?.trim() || saved?.querySelector('img')) {
-      const photos = [...saved.querySelectorAll('img')];
-      for (const photo of photos) {
-        const wrapper = editablePhoto(photo);
-        photo.replaceWith(wrapper);
-        wrapper.prepend(photo);
-      }
-      editor.append(saved);
-    } else {
-      for (const paragraph of original?.paragraphs ?? []) editor.append(el('p', '', paragraph));
-    }
-
-    function placeCaret(target) {
-      editor.focus();
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(target);
-      range = target.cloneRange();
-    }
-
-    function editablePhoto(photo) {
-      const wrapper = el('span', 'editor-body-photo');
-      wrapper.contentEditable = 'false';
-      const remove = el('button', 'remove-body-photo', '사진 삭제');
-      remove.type = 'button';
-      remove.dataset.removeBodyPhoto = '';
-      if (photo.alt) remove.setAttribute('aria-label', `본문 사진 삭제 (${photo.alt})`);
-      remove.addEventListener('click', () => {
-        const caret = document.createRange();
-        caret.setStartBefore(wrapper);
-        caret.collapse(true);
-        const preview = photo.getAttribute('src');
-        wrapper.remove();
-        if (drafts.delete(preview)) URL.revokeObjectURL(preview);
-        placeCaret(caret);
-        photoStatus.textContent = '본문에서 사진을 뺐습니다.';
-      });
-      wrapper.append(remove);
-      return wrapper;
-    }
-
-    function rememberSelection() {
-      const selection = window.getSelection();
-      if (!selection.rangeCount) return;
-      const selected = selection.getRangeAt(0);
-      if (!editor.contains(selected.commonAncestorContainer)) return;
-      range = selected.cloneRange();
-      for (const button of buttons) button.setAttribute('aria-pressed', String(document.queryCommandState(button.dataset.format)));
-      for (const button of alignmentButtons) {
-        button.setAttribute('aria-pressed', String(document.queryCommandState(textAlignmentCommands[button.dataset.textAlignment])));
-      }
-    }
-
-    function format(command, value) {
-      editor.focus();
-      if (range && editor.contains(range.commonAncestorContainer)) {
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      document.execCommand('styleWithCSS', false, false);
-      document.execCommand(command, false, value);
-      rememberSelection();
-    }
-
-    document.addEventListener('selectionchange', rememberSelection);
-    for (const button of buttons) {
-      button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => format(button.dataset.format));
-    }
-    for (const button of alignmentButtons) {
-      button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => format(textAlignmentCommands[button.dataset.textAlignment]));
-    }
-    font.addEventListener('change', () => {
-      if (!font.value || bodyFonts.has(font.value)) format('fontName', font.value || 'Pretendard Variable');
-    });
-    editor.addEventListener('paste', (event) => {
-      event.preventDefault();
-      document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
-    });
-    editor.addEventListener('drop', (event) => event.preventDefault());
-
-    insertPhotos.addEventListener('mousedown', (event) => event.preventDefault());
-    insertPhotos.addEventListener('click', () => {
-      rememberSelection();
-      photoRange = range?.cloneRange();
-      picker.click();
-    });
-    picker.addEventListener('change', async () => {
-      const files = [...picker.files];
-      picker.value = '';
-      if (!files.length || preparing) return;
-      preparing = insertPhotos.disabled = true;
-      photoStatus.textContent = '사진을 확인하고 있습니다.';
-      const inserted = document.createDocumentFragment();
-      const errors = [];
-      let added = 0;
-      try {
-        for (const file of files) {
-          const preview = URL.createObjectURL(file);
-          try {
-            const prepared = await window.jachicoopImages.preparePhoto(file, preview);
-            const photo = el('img', 'body-photo');
-            photo.src = preview;
-            photo.alt = file.name.replace(/\.[^.]+$/, '').slice(0, 150);
-            const wrapper = editablePhoto(photo);
-            wrapper.prepend(photo);
-            drafts.set(preview, { file: prepared });
-            inserted.append(wrapper);
-            added++;
-          } catch (error) {
-            URL.revokeObjectURL(preview);
-            errors.push(error.message);
-          }
-        }
-        if (added) {
-          const target = photoRange ?? document.createRange();
-          if (!photoRange || !editor.contains(target.commonAncestorContainer)) target.selectNodeContents(editor);
-          target.collapse(false);
-          const last = inserted.lastChild;
-          target.insertNode(inserted);
-          target.setStartAfter(last);
-          target.collapse(true);
-          placeCaret(target);
-        }
-        photoStatus.textContent = [
-          added ? `사진 ${added}장을 넣었습니다.` : '',
-          errors.length ? `사진 ${errors.length}장을 넣지 못했습니다. ${errors[0]}` : '',
-        ].filter(Boolean).join(' ');
-      } finally {
-        preparing = insertPhotos.disabled = false;
-      }
-    });
-
-    function read() {
-      if (preparing) throw new Error('사진 확인이 끝난 뒤 저장해 주세요.');
-      const clean = el('div');
-      clean.append(formattedBody(editor.innerHTML, drafts));
-      const paragraphs = [];
-      const photos = [];
-      let text = '';
-      function finishParagraph() {
-        paragraphs.push(...text.split(/\n+/).map((line) => line.trim()).filter(Boolean));
-        text = '';
-      }
-      function collect(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          text += node.textContent;
-          return;
-        }
-        if (node.tagName === 'IMG') {
-          finishParagraph();
-          photos.push({ image: node, beforeParagraph: paragraphs.length });
-          return;
-        }
-        const separatesText = ['P', 'DIV', 'BR'].includes(node.tagName);
-        if (separatesText) finishParagraph();
-        for (const child of node.childNodes) collect(child);
-        if (separatesText) finishParagraph();
-      }
-      for (const child of clean.childNodes) collect(child);
-      finishParagraph();
-      if (paragraphs.join('\n').length > 6000) throw new Error('본문은 최대 6,000자까지 쓸 수 있습니다.');
-      if (clean.innerHTML.length > 100000) throw new Error('본문의 서식과 사진을 조금 줄여 주세요.');
-      return { clean, paragraphs, photos };
-    }
-
-    async function save({ clean, photos }, reportProgress) {
-      const bodyPhotos = [];
-      let selectedCover;
-      for (const { image, beforeParagraph } of photos) {
-        const src = image.getAttribute('src');
-        const draft = drafts.get(src);
-        if (draft && !draft.url) {
-          const message = `본문 사진을 업로드하고 있습니다. (${bodyPhotos.length + 1}/${photos.length})`;
-          photoStatus.textContent = message;
-          reportProgress(message);
-          try {
-            draft.url = await window.jachicoopImages.uploadImage(draft.file, server);
-          } catch (error) {
-            photoStatus.textContent = error.message;
-            throw error;
-          }
-        }
-        const url = bodyPhotoUrl(draft?.url ?? src);
-        if (!url) throw new Error('본문 사진의 주소를 확인할 수 없습니다.');
-        image.src = url;
-        bodyPhotos.push({ url, alt: image.alt, beforeParagraph });
-        if (image.hasAttribute('data-photo-cover')) selectedCover ??= { url, alt: image.alt };
-      }
-      const bodyHtml = clean.innerHTML;
-      if (bodyHtml.length > 100000) throw new Error('본문의 서식과 사진을 조금 줄여 주세요.');
-      if (photos.length) photoStatus.textContent = '본문 사진을 모두 저장했습니다.';
-      const cover = selectedCover ?? (bodyPhotos.length ? { url: bodyPhotos[0].url, alt: bodyPhotos[0].alt } : null);
-      return { bodyHtml, bodyPhotos, cover };
-    }
-
-    return { read, save };
   }
 
   function readLegacyPosts() {
@@ -390,12 +78,8 @@
       .map(({ name, url }) => ({ name, url: httpsUrl(url) }));
   }
 
-  function recruitmentClosed(post) {
-    return Boolean(post.recruitment?.closed || (post.recruitment?.deadline && post.recruitment.deadline < todayInKorea()));
-  }
-
-  function recruitmentBadge(closed) {
-    return el('span', `recruitment-status ${closed ? 'is-closed' : 'is-open'}`, closed ? '모집 마감' : '모집 중');
+  function recruitmentBadge(status) {
+    return el('span', 'recruitment-status '+(status === '모집 중' ? 'is-open':'is-closed'), status);
   }
 
   function photoFor(post, source, width, height) {
@@ -428,8 +112,9 @@
     const date = el('time', '', dateLabel(post.date));
     date.dateTime = post.date;
     const tags = el('span', 'meta-tags');
+    if (pinned(post,todayInKorea())) tags.append(el('span','pin-tag','고정'));
     tags.append(el('span', '', post.topic));
-    if (post.kind === 'recruitment') tags.append(recruitmentBadge(recruitmentClosed(post)));
+    if (post.kind === 'recruitment') tags.append(recruitmentBadge(statusOf(post)));
     meta.append(tags, date);
     copy.append(meta, el('h3', '', post.title), el('p', '', post.summary));
     link.append(cover, copy);
@@ -437,45 +122,36 @@
     return card;
   }
 
-  function addBoardTopics(grid, cards) {
-    const select = grid.closest('.subpage')?.querySelector('[data-board-filters] select[name="topic"]');
-    if (!select) return;
-    const current = select.value;
-    for (const item of [...select.options]) if (item.value) item.remove();
-    const topics = new Set(cards.map((card) => card.dataset.topic).filter(Boolean));
-    for (const topic of [...topics].sort((a, b) => a.localeCompare(b, 'ko'))) {
-      const option = el('option', '', topic);
-      option.value = topic;
-      select.append(option);
+  const newest = document.querySelector('[data-home-newest]');
+
+  // Recent posts follow publication time across boards. The archive still uses activity dates.
+  function showHome(entries) {
+    const ready = server.contentStatus === 'ready';
+    const loading = server.contentStatus === 'loading';
+    const posts = ready ? published(entries) : [];
+    const recent = ordered(posts, null, true).slice(0, Number(newest.dataset.limit));
+
+    newest.setAttribute('aria-busy', String(loading));
+    if (recent.length) {
+      newest.replaceChildren(...recent.map(cardFor));
+    } else {
+      const fallback = loading ? '최근 글을 불러오는 중입니다.' : '글을 불러오지 못했습니다. 위의 게시판에서 확인해 주세요.';
+      newest.replaceChildren(el('p', '', ready ? '등록된 글이 없습니다.' : fallback));
     }
-    if ([...select.options].some((option) => option.value === current)) select.value = current;
-  }
 
-  const grids = [...document.querySelectorAll('.story-grid[data-local-board], .story-grid[data-home-newest]')]
-    .map((grid) => ({ grid, original: [...grid.children] }));
-
-  function drawGrids(posts, deleted) {
-    for (const { grid, original } of grids) {
-      const board = grid.dataset.localBoard;
-      const local = board ? posts.filter((post) => post.kind === board) : posts;
-      const existing = new Set(original.map((item) => item.dataset.postId));
-      const edited = new Map(local.map((post) => [post.id, post]));
-      const cards = original.filter((item) => !deleted.has(item.dataset.postId)).map((item) => {
-        const updated = edited.get(item.dataset.postId);
-        return updated ? cardFor(updated) : item;
-      });
-      cards.push(...local.filter((post) => !existing.has(post.id)).map(cardFor));
-      cards.sort((a, b) => {
-        const eventOrder = board === 'activity' ? (b.dataset.date ?? '').localeCompare(a.dataset.date ?? '') : 0;
-        return eventOrder || (b.dataset.publishedAt ?? '').localeCompare(a.dataset.publishedAt ?? '');
-      });
-      const limit = Number(grid.dataset.limit);
-      const displayed = limit > 0 ? cards.slice(0, limit) : cards;
-      if (limit > 0) for (const card of displayed) card.hidden = false;
-      grid.replaceChildren(...displayed);
-      if (board) addBoardTopics(grid, cards);
+    for (const row of document.querySelectorAll('.resources [data-feed]')) {
+      const kind = row.dataset.feed;
+      const latest = ordered(posts, kind, true).slice(0, kind === 'publication' ? 2 : 1);
+      row.replaceChildren(...latest.map(post => {
+        const link = el('a', 'resource-item', post.title);
+        link.href = detailHref(post.id);
+        return link;
+      }));
     }
   }
+
+  const grid = document.querySelector('[data-local-board]');
+  const showBoard = grid && boardView(grid,cardFor);
 
   function addFacts(body, facts, closed) {
     const list = el('dl', 'entry-facts');
@@ -485,7 +161,7 @@
       fact.append(el('dt', '', label), el('dd', '', value));
       list.append(fact);
     }
-    if (typeof closed === 'boolean') {
+    if (typeof closed === 'string') {
       const fact = el('div');
       const value = el('dd');
       value.append(recruitmentBadge(closed));
@@ -575,12 +251,12 @@
     const actions = el('div', 'detail-actions');
     if (post.kind === 'recruitment') {
       const info = post.recruitment ?? {};
-      const closed = recruitmentClosed(post);
+      const closed = statusOf(post);
       addFacts(body, [
         ['행사 일정', [dateLabel(post.date), info.eventTime].filter(Boolean).join(' ')],
         ['장소', info.place], ['대상', info.audience], ['신청 마감일', dateLabel(info.deadline)],
       ], closed);
-      if (!closed && httpsUrl(info.applicationUrl)) {
+      if (closed === '모집 중' && httpsUrl(info.applicationUrl)) {
         const application = el('div', 'post-application');
         appendLink(application, info.applicationUrl, '신청하기', 'button');
         body.append(application);
@@ -597,10 +273,12 @@
         if (download) download.download = '';
       }
     }
-    const rich = typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml);
-    if (rich?.textContent?.trim()) {
+    const rendered = renderPostBody(post.bodyDocument);
+    const rich = !rendered && typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml);
+    if (rendered || rich?.textContent?.trim()) {
       const container = el('div', 'rich-body');
-      container.append(rich);
+      if (rendered) container.innerHTML = rendered;
+      else container.append(rich);
       body.append(container);
     } else {
       for (const paragraph of post.paragraphs) body.append(el('p', '', paragraph));
@@ -610,10 +288,12 @@
     if (actions.children.length) body.append(actions);
   }
 
-  function setupEditor(form, enhancedBody) {
+  async function setupEditor(form, enhancedBody) {
     const field = form.elements;
     const status = form.querySelector('[data-editor-status]');
     const submit = form.querySelector('button[type="submit"]');
+    // A failed editor import must never send draft fields as a URL query.
+    form.addEventListener('submit', event => event.preventDefault());
     const deleteButton = form.querySelector('[data-editor-delete]');
     const deleteDialog = form.parentElement.querySelector('[data-delete-dialog]');
     const saveDialog = form.parentElement.querySelector('[data-save-dialog]');
@@ -621,7 +301,7 @@
     const savePhase = saveDialog.querySelector('[role="status"]');
     const requested = params.get('board');
     const editId = params.get('edit');
-    const catalog = JSON.parse(document.querySelector('#post-catalog').textContent);
+
     const saved = editId && readPostEntries().find((post) => post.id === editId);
     const original = editId && !saved?.deleted && (saved || catalog.find((post) => post.id === editId));
     const expected = original?._revision ?? null;
@@ -646,7 +326,11 @@
     if (!bodyEditor && form.querySelector('[data-selected-photo]')) {
       form.querySelector('[data-body-photo-status]').textContent = '사진 편집 도구를 불러오지 못했습니다. 기본 편집기로 글을 쓸 수 있습니다.';
     }
-    bodyEditor ??= setupBodyEditor(form, original);
+    if (!bodyEditor && original?.bodyDocument) {
+      form.querySelector('[data-body-photo-status]').textContent='편집기를 불러오지 못했습니다. 서식 보호를 위해 수정을 중지했습니다. 연결을 확인한 뒤 새로고침해 주세요.';
+      return;
+    }
+    bodyEditor ??= setupBodyEditor(form, original, server);
     if (Object.hasOwn(boards, requested)) field.kind.value = requested;
     field.date.value = todayInKorea();
     if (original) {
@@ -670,6 +354,12 @@
       back.textContent = '게시글로 돌아가기';
     }
 
+    field.pinned.checked = Boolean(original?.pinned);
+    field.pinEnd.value = original?.pinEnd || '';
+    field.feature.checked = original?.feature !== false;
+    field.opens.value = original?.recruitment?.opens || '';
+    field.closed.checked = Boolean(original?.recruitment?.closed);
+
     function updateFields() {
       const kind = field.kind.value;
       const board = boards[kind];
@@ -691,6 +381,8 @@
     field.kind.addEventListener('change', updateFields);
     saveDialog.addEventListener('cancel', (event) => event.preventDefault());
     updateFields();
+    const { setupWorkspace } = await import('./modules/workspace.js');
+    const workspace = await setupWorkspace(form,bodyEditor,server,original,updateFields);
     submit.disabled = false;
     if (original) deleteButton.hidden = false;
     deleteButton.addEventListener('click', () => {
@@ -704,8 +396,9 @@
       submit.disabled = true;
       try {
         await server.request('/api/post', {
-          method: 'DELETE', body: { id: original.id, expected },
+          method: 'DELETE', body: { id: original.id, original, expected, draftId:workspace.key },
         });
+        await workspace.discard();
         location.assign(boards[original.kind].href);
       } catch (error) {
         showStatus(error.message);
@@ -716,6 +409,7 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!isAdmin() || submit.disabled) return;
+      if (!workspace.canSave()) return;
       const values = new FormData(form);
       const text = (name) => String(values.get(name) ?? '').trim();
       const checkedLink = (name, label, existing = '') => {
@@ -743,15 +437,16 @@
         const post = {
           ...original,
           id, kind, title, shortTitle: title, date: text('date'), publishedAt: original?.publishedAt || new Date().toISOString(), topic,
-          summary, paragraphs,
+          summary, paragraphs, pinned: field.pinned.checked, pinEnd: text("pinEnd"), feature: field.feature.checked,
         };
         if (kind === 'recruitment') {
           post.recruitment = {
             ...original?.recruitment,
             place: text('place'), audience: text('audience'), deadline: text('deadline'), eventTime: text('eventTime'),
             applicationUrl: checkedLink('applicationUrl', '신청 링크'),
-            closed: original?.recruitment?.deadline === text('deadline') && Boolean(original?.recruitment?.closed),
+            opens: text('opens'), closed: field.closed.checked,
           };
+          if (text('opens') > text('deadline') || text('deadline') > post.date) throw Error('모집 시작일, 마감일, 행사일 순서를 확인해 주세요.');
           if (!post.recruitment.place || !post.recruitment.audience) throw new Error('장소와 대상을 확인해 주세요.');
         } else if (kind === 'publication') {
           post.publication = {
@@ -776,6 +471,7 @@
         saveTitle.textContent = original ? '게시글 수정 중입니다' : '게시글 등록 중입니다';
         reportProgress('본문을 저장하고 있습니다.');
         saveDialog.showModal();
+        await workspace.flush();
         const { cover, ...savedBody } = await bodyEditor.save(body, reportProgress);
         Object.assign(post, savedBody);
         if (!savedBody.bodyDocument) delete post.bodyDocument;
@@ -784,7 +480,8 @@
         post.image = cover?.url ?? (post.coverFromBody ? '' : safeImage(original?.image));
         post.alt = post.image ? (cover?.alt || (!post.coverFromBody && original?.alt) || `${title} ${boards[kind].image}`) : '';
         reportProgress(original ? '수정한 게시글을 저장하고 있습니다.' : '게시글을 등록하고 있습니다.');
-        await server.request('/api/post', { method: 'POST', body: { post, expected } });
+        await server.request('/api/post', { method: 'POST', body: { post, expected, draftId:workspace.key } });
+        await workspace.discard();
         location.assign(detailHref(id));
       } catch (error) {
         saveError = error.message;
@@ -801,7 +498,11 @@
     const entries = readPostEntries();
     const deleted = deletedPostIds(entries);
     const posts = entries.filter((post) => !post.deleted);
-    if (grids.length) drawGrids(posts, deleted);
+    if (newest) showHome(entries);
+    if (showBoard && server.contentStatus === 'ready') showBoard(published(entries));
+    if (showBoard && server.contentStatus === 'unavailable') {
+      document.querySelector('[data-board-count]').textContent='게시글을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    }
     if (entryPage) {
       const id = entryPage.dataset.seedPost || params.get('id');
       const post = posts.find((item) => item.id === id);
@@ -826,21 +527,33 @@
   let editorReady = false;
   async function setupAuthorizedEditor() {
     if (!form || !contentReady || editorReady || !isAdmin()) return;
+    if (server.contentStatus !== 'ready') {
+      form.querySelector('[data-body-photo-status]').textContent='게시글 조회 실패. 연결을 확인하고 새로고침해 주세요.';
+      return;
+    }
     editorReady = true;
     const enhanced = form.querySelector('[data-selected-photo]')
-      ? await import('./tiptap-post-editor.mjs?v=20261211-selection-tools').catch((error) => {
+      ? await import('./tiptap-post-editor.mjs?v=1217').catch((error) => {
         console.error('Unable to load post editor', error);
         return null;
       })
       : null;
-    if (isAdmin()) setupEditor(form, enhanced?.setupTiptapBody);
+    if (isAdmin()) {
+      try { await setupEditor(form, enhanced?.setupTiptapBody); }
+      catch (error) { console.error(error); form.querySelector('[data-editor-status]').hidden=false;
+        form.querySelector('[data-editor-status]').textContent='작성 도구를 열지 못했습니다. 새로고침해 주세요.'; }
+    }
     else editorReady = false;
   }
   server?.ready.then(() => {
     contentReady = true;
     setupAuthorizedEditor();
   }).catch(() => {});
-  window.addEventListener('jachicoop-auth', setupAuthorizedEditor);
+  window.addEventListener('jachicoop-content',setupAuthorizedEditor);
+  window.addEventListener('jachicoop-auth', () => {
+    if (editorReady && !isAdmin()) location.replace('admin-posts.html');
+    else setupAuthorizedEditor();
+  });
   if (entryPage) {
     entryPage.addEventListener('click', (event) => {
       if (!event.target.closest('[data-post-back]')) return;
@@ -854,9 +567,11 @@
       }
     });
   }
-  if (grids.length || entryPage) {
+  if (showBoard || entryPage || newest) {
     refresh();
-    server?.ready.then(refresh).catch(() => {});
+    if(server.contentStatus==='loading')server?.ready.then(()=>{
+      if(server.contentStatus!=='ready')refresh();
+    });
     window.addEventListener('jachicoop-content', refresh);
   }
 })();

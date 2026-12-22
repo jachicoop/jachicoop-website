@@ -1,0 +1,54 @@
+/* The editing viewport scrolls independently of the formatting controls. */
+.post-editor,.post-editor .preview-form,.post-editor .form-field {min-width:0}
+.post-editor .preview-form {max-width:960px}
+.post-editor #editor-body {height:clamp(260px,61dvh,750px);overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding:16px}
+#editor-body .tiptap {min-height:100%;outline:none}
+#editor-body:focus-within {outline:2px solid #da850c}
+#editor-body .body-photo {max-height:38dvh;object-fit:contain}
+#manager {margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#manager a {font-weight:700;color:var(--accent-text)}
+.edit-shelf {margin:5px 0 13px;gap:6px}
+.edit-shelf select,.preview-form .edit-shelf select {width:auto;max-width:165px;font-size:14px;min-height:34px;padding:4px}
+.edit-shelf button,#manager button {font-size:13px;padding:6px 10px;min-height:34px}
+[data-draft-status],#manager p {color:#745227;font-size:13px}
+.post-editor .format-controls {gap:3px}
+.post-editor .format-controls button,.post-editor .format-controls select {background:none;border:0;min-height:31px;min-width:30px;padding:5px;display:inline-grid;place-items:center;font-size:13px}
+.post-editor .format-controls button:hover,.post-editor .format-controls button[aria-pressed=true],
+.edit-shelf button:hover,.popup button:hover,#manager button:hover {background:#ffedcf;color:#823f00}
+.post-editor .format-controls select {max-width:146px}
+.post-editor .format-controls label,.paragraph-alignment span {font-size:12px;color:var(--muted)}
+.post-editor .format-controls input[type=number] {height:30px;min-height:30px;font-size:13px;padding:3px;width:64px}
+.post-editor .format-controls input[type=color] {width:28px;height:28px;min-height:28px;padding:1px;border:0}
+.post-text-formatting:not(.post-selection-formatting) {display:flex;flex-wrap:wrap;background:#f7f7f5;border-radius:5px;padding:5px}
+.post-editor .paragraph-alignment {border-bottom:1px solid var(--line);padding:0 6px 4px}
+.post-selection-formatting {z-index:30;max-width:min(540px,var(--selection-width));overflow:auto;background:white}
+.format-controls [data-link],.format-controls [data-insert-body-photos] {border-left:1px solid var(--line)!important}
+.post-editor .posting,.post-editor .posting label,.post-editor .early {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.post-editor input[type=checkbox] {width:18px;min-height:18px;accent-color:#dc7903}
+.post-editor .posting input[type=date] {width:auto}
+.post-editor [data-selected-photo] {padding:5px;background:#fff6ea}
+.popup.preview {width:min(960px,96vw)}
+.popup.preview article {padding:14px;max-width:820px;margin:auto;overflow-wrap:anywhere}
+.popup.preview article.narrow {width:390px;max-width:100%;border:1px solid var(--line)}
+.popup.preview h1 {font-size:30px;line-height:1.35;margin:10px 0}
+.popup.preview .rich-body {margin:25px 0}
+.manage-row,.tile-row {display:flex;align-items:center;padding:9px 0;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.manage-row :first-child {flex:1}
+.manage-row:hover {color:var(--accent-text)}
+.collage-dialog {width:min(800px,96vw)}
+.tile-row img {height:48px;width:60px;object-fit:contain}
+.tile-row input:not([type=range]) {width:160px;flex:1;min-width:90px}
+.tile-row input[type=range] {width:70px;padding:0}
+.tile-row button {font-size:13px;padding:4px 8px}
+.group-preview {max-width:410px;margin:auto}
+.collage-editor {display:block;text-align:center;cursor:pointer;outline-offset:2px}
+.collage-editor:hover {outline:1px dashed #e99114}
+.collage-editor small {font-size:13px;color:var(--accent-text)}
+@media(max-width:600px){
+ .post-editor #editor-body {padding:10px;height:54dvh;min-height:175px}
+ .post-editor .format-controls .text-style-controls {margin:0}
+ .post-editor .format-controls {flex-wrap:wrap}
+ .post-editor .format-controls button {padding:4px}
+ .post-editor .form-pair {grid-template-columns:1fr}
+ .edit-shelf button {padding:5px}
+}

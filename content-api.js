@@ -8,7 +8,7 @@
   const postId = entryPage && (entryPage.dataset.seedPost || new URLSearchParams(location.search).get('id'));
   const connection = import('./firebase-config.js').then(async ({ default: config }) => {
     if (!config) throw new Error('Firebase 연결 설정을 기다리고 있습니다.');
-    const { connectFirestore } = await import('./firestore-cms.js');
+    const { connectFirestore } = await import('./firestore-cms.js?v=1217');
     return connectFirestore(config);
   });
 
@@ -28,6 +28,11 @@
   }
 
   async function reload() {
+    // Informational pages only need the login state, not the entire post collection.
+    if (!entryPage && !document.querySelector('[data-local-board], [data-feed], [data-post-editor]')) {
+      contentStatus = 'idle';
+      return;
+    }
     const next = await request('/api/content', { postId }).catch(() => null);
     if (next) {
       content = next;

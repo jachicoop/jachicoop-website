@@ -1,0 +1,56 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {connectFirestore} from '../firestore-cms.js';
+
+// This checks client transaction ordering. Security rules need a separate emulator or project.
+function fake(){
+  const data=new Map();
+  const snap=key=>({id:key.split('/').at(-1),data:()=>data.get(key)});
+  const sdk={
+    initializeApp(){},getFirestore:()=>'',initializeAuth:()=>({currentUser:{uid:'test'},authStateReady:async()=>{}}),
+    doc:(...parts)=>parts.join('/'),collection:(...parts)=>parts.join('/'),
+    getDocFromServer:snap, getDocsFromServer:prefix=>({docs:[...data.keys()].filter(k=>k.startsWith(prefix+'/')).map(snap)}),
+    Timestamp:{fromMillis:value=>({toMillis:()=>value})},
+    Bytes:{fromUint8Array:value=>({toUint8Array:()=>value})},
+    async runTransaction(db,operation){
+      const pending=[];
+      const result=await operation({
+        get:key=>{assert.equal(pending.length,0,'read after write');return snap(key);},
+        set:(key,value)=>pending.push(()=>data.set(key,value)),delete:key=>pending.push(()=>data.delete(key)),
+      });
+      pending.forEach(fn=>fn());
+      return result;
+    },
+  };
+  return {sdk,data};
+}
+test('계정 임시 사진을 분할 보관하고, 등록 성공 시만 삭제',async()=>{
+  const {data,sdk}=fake();
+  const {request}=await connectFirestore({},sdk);
+  const body={id:'a',time:1,doc:{type:'doc'},photos:[{src:'blob:x',file:new File([new Uint8Array(655000)],'photo.png',{type:'image/png'})}]};
+  await request('/api/drafts',{method:'PUT',body});
+  assert.equal(data.size,3);
+  const loaded=await request('/api/drafts',{method:'LOAD',body:{id:'a'}});
+  assert.equal(loaded.photos[0].file.size,655000);
+  const save=expected=>request('/api/post',{method:'POST',body:{expected,post:{id:'local-1'},draftId:'a'}});
+  await assert.rejects(save('outdated'));
+  assert.equal(data.size,3);
+  await save(null);
+  assert.equal(data.size,1);
+});
+test('휴지통 복구, 만료 처리 후 삭제 표시 유지',async()=>{
+  const {data,sdk}=fake();
+  const {request}=await connectFirestore({},sdk);
+  const post={id:'book',title:'출간'};
+  const remove=expected=>request('/api/post',{method:'DELETE',body:{id:'book',expected,original:post}});
+  await remove(null);
+  assert.deepEqual(data.get('/cmsPosts/book').data,{id:'book',deleted:true});
+  const [item]=await request('/api/trash');
+  await request('/api/trash',{method:'POST',body:item});
+  assert.deepEqual(data.get('/cmsPosts/book').data,post);
+  await remove(data.get('/cmsPosts/book').revision);
+  data.get('/cmsTrash/book').expiresAt={toMillis:()=>0};
+  assert.deepEqual(await request('/api/trash'),[]);
+  assert.equal(data.size,1);
+  assert.ok(data.get('/cmsPosts/book').data.deleted);
+});

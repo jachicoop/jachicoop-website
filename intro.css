@@ -50,7 +50,7 @@
 }
 
 .origin-opening h2, .origin-today h2 {
-  font: 800 clamp(28px, 4.6vw, 54px)/1.3 var(--serif);
+  font: 800 clamp(28px, 4.6vw, 54px)/1.3 var(--sans);
   letter-spacing: -.055em;
   text-wrap: balance;
 }
@@ -82,7 +82,7 @@
 }
 
 .origin-vision-text {
-  font: 800 clamp(23px, 3vw, 36px)/1.5 var(--serif);
+  font: 800 clamp(23px, 3vw, 36px)/1.5 var(--sans);
   text-wrap: balance;
 }
 
