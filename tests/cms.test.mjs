@@ -9,7 +9,17 @@ function fake(){
   const sdk={
     initializeApp(){},getFirestore:()=>'',initializeAuth:()=>({currentUser:{uid:'test'},authStateReady:async()=>{}}),
     doc:(...parts)=>parts.join('/'),collection:(...parts)=>parts.join('/'),
-    getDocFromServer:snap, getDocsFromServer:prefix=>({docs:[...data.keys()].filter(k=>k.startsWith(prefix+'/')).map(snap)}),
+    where:(field,operator,value)=>({field,operator,value}),
+    query:(prefix,where)=>({prefix,where}),
+    getDocFromServer:snap, getDocsFromServer:source=>{
+      const prefix=source.prefix??source;
+      let docs=[...data.keys()].filter(k=>k.startsWith(prefix+'/')).map(snap);
+      if(source.where){
+        assert.deepEqual(source.where,{field:'data.visible',operator:'==',value:true});
+        docs=docs.filter(d=>d.data().data.visible);
+      }
+      return {docs};
+    },
     Timestamp:{fromMillis:value=>({toMillis:()=>value})},
     Bytes:{fromUint8Array:value=>({toUint8Array:()=>value})},
     async runTransaction(db,operation){
@@ -53,4 +63,26 @@ test('휴지통 복구, 만료 처리 후 삭제 표시 유지',async()=>{
   assert.deepEqual(await request('/api/trash'),[]);
   assert.equal(data.size,1);
   assert.ok(data.get('/cmsPosts/book').data.deleted);
+});
+
+test('상품 공개 범위, 동시 수정과 외부 구매 링크를 확인한다',async()=>{
+  const {data,sdk}=fake();
+  data.set('/cmsAdmins/test',{enabled:true});
+  const {request}=await connectFirestore({},sdk);
+  const product={id:crypto.randomUUID(),title:'자료',description:'자료 소개',image:'https://ik.imagekit.io/test/cover.jpg',
+    visible:false,position:1,url:'https://example.org/book'};
+  const save=(item,expected=null)=>request('/api/products',{method:'PUT',body:{product:item,expected}});
+  const read=()=>request('/api/products');
+  for(const url of ['javascript:alert(1)','http://example.org','https://user@example.org/','/book'])
+    await assert.rejects(save({...product,url}));
+  const {revision}=await save(product);
+  assert.equal((await read())[0]._revision,revision);
+  await assert.rejects(save(product));
+  data.set('/cmsAdmins/test',{enabled:false});
+  assert.deepEqual(await read(),[]);
+  await assert.rejects(save(product,revision));
+  data.set('/cmsAdmins/test',{enabled:true});
+  await save({...product,visible:true},revision);
+  data.delete('/cmsAdmins/test');
+  assert.equal((await read())[0].id,product.id);
 });

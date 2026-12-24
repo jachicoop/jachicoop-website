@@ -1,5 +1,5 @@
 import {el,anchor,button,modal} from './dom.js';
-import {published,ordered,boards,href,searchScore} from './posts.js?v=1222b';
+import {published,ordered,boards,href,searchScore,pageOf} from './posts.js?v=1222b';
 
 const server=window.jachicoopServer;
 const entry=document.querySelector('[data-local-post]');
@@ -14,11 +14,12 @@ const pages=[
   ['교육사업국','organization.html#education','학생자치 연수 구슬 회복적 서클 청솔의집 자치카드 진로 자기탐구 결마루미래학교'],
   ['사회혁신국','organization.html#social-innovation','정책예산학교 공약 포럼 공론장'],
   ...Object.values(boards).map(board=>[board.title,board.href,board===boards.publication?'책 도서 발간물':'']),
+  ['길잡이 상점','shop.html','판매 구매 교육자료 도서 교재 교구 쇼핑몰'],
   ['정관','charter.html','조합원 출자 총회 이사회 회계'],
   ['조합원 가입','member.html','가입 신청'],['교육·협업 문의','contact.html','교육문의 강의 교육신청 협업문의'],
   ['후원 안내','support.html','후원금'],['개인정보처리방침','privacy.html','개인정보'],['이용약관','terms.html','약관']
 ];
-// Search and the related-post list often open together. Share one request
+// Search and the board list often open together. Share one request
 // during that interval, and forget it when fresh server data arrives.
 let listing;
 window.addEventListener('jachicoop-content', () => { listing = null; });
@@ -190,9 +191,109 @@ function gallery(image){
   go(0);
   d.showModal();
 }
-let relatedRevision=0;
+function copyLink() {
+  const area=el('div','','entry-copy');
+  const label=el('span','링크 복사');
+  const feedback=el('span','','sr-only');
+  feedback.setAttribute('role','status');
+  const url=document.querySelector('link[rel=canonical]')?.href || new URL(href(id),location.protocol==='file:'?'https://www.jachicoop.com/':location.href).href;
+  let reset;
+  const control=button('',async()=>{
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(url);
+      control.classList.add('copied');
+      feedback.textContent=label.textContent='복사 완료';
+      reset=setTimeout(()=>{
+        label.textContent='링크 복사';
+        feedback.textContent='';
+        control.classList.remove('copied');
+      },2000);
+    } catch {
+      const field=el('input');
+      field.readOnly=true;
+      field.value=url;
+      field.setAttribute('aria-label','복사할 게시글 주소');
+      area.replaceChildren(field,el('small','선택한 주소를 직접 복사해 주세요.'));
+      field.focus({preventScroll:true});
+      field.select();
+    }
+  });
+  control.append(label);
+  area.append(control,feedback);
+  return area;
+}
+
+function boardList(list,current) {
+  const board=boards[current.kind];
+  const section=el('section','','entry-list');
+  const top=el('div','','entry-list-head');
+  top.append(el('h2',board.title+' 게시글'),anchor('전체보기 →',board.href));
+  const rows=el('div','','entry-rows');
+  const pager=el('nav','','entry-pages');
+  pager.setAttribute('aria-label','게시글 목록 페이지');
+  const message=el('span','','sr-only');
+  message.setAttribute('role','status');
+  section.append(top,rows,pager,message);
+  const size=5;
+  let page;
+  function draw(requested) {
+    const view=pageOf(list,size,requested);
+    if(view.page===page)return;
+    const previous=page;
+    const focused=pager.contains(document.activeElement) && document.activeElement.dataset.key;
+    page=view.page;
+    rows.replaceChildren(...view.items.map(post=>{
+      const row=anchor('',href(post.id));
+      if(post.id===current.id){
+        row.setAttribute('aria-current','page');
+        row.append(el('small','현재 글'));
+      }
+      const date=el('time',post.date.replaceAll('-','.'));
+      date.dateTime=post.date;
+      row.append(el('span',post.title),date);
+      return row;
+    }));
+    pager.hidden=view.pages===1;
+    if(pager.hidden)return;
+    // Reserve all five slots so the navigation stays put on a short last page.
+    rows.classList.add('paged');
+    if(previous && !matchMedia('(prefers-reduced-motion:reduce)').matches)
+      rows.animate([{opacity:.25,transform:'translateX('+(previous<page?8:-8)+'px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'});
+    pager.replaceChildren();
+    function add(label,to,key,description) {
+      const item=button(String(label),()=>draw(to));
+      item.dataset.key=key;
+      item.setAttribute('aria-label',description);
+      item.disabled=to<1 || to>view.pages;
+      if(to===page)item.setAttribute('aria-current','page');
+      pager.append(item);
+    }
+    add('‹',page-1,'prev','이전 페이지');
+    const start=Math.max(1,Math.min(page-2,view.pages-4));
+    for(let i=start;i<=Math.min(start+4,view.pages);i++)add(i,i,i,i+'페이지');
+    add('›',page+1,'next','다음 페이지');
+    if(focused){
+      const next=[...pager.children].find(b=>b.dataset.key===focused&&!b.disabled);
+      (next||pager.querySelector('[aria-current]')).focus({preventScroll:true});
+    }
+    message.textContent='전체 '+view.pages+'페이지 중 '+page+'페이지';
+  }
+  let start;
+  rows.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  rows.addEventListener('touchend',e=>{
+    if(!start)return;
+    const end=e.changedTouches[0], dx=end.clientX-start.clientX;
+    if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(end.clientY-start.clientY)*1.6)draw(page-Math.sign(dx));
+    start=null;
+  },{passive:true});
+  draw(1+Math.floor(list.indexOf(current)/size));
+  return section;
+}
+
+let listRevision=0;
 async function details(){
-  const ticket=++relatedRevision;
+  const ticket=++listRevision;
   entry.querySelector('.post-extras')?.remove();
   const body=entry.querySelector('[data-entry-body]');
   if(!body || !id || body.querySelector('[data-entry-empty]') || server.content.posts.some(p=>p.id===id&&p.deleted)) return;
@@ -204,40 +305,21 @@ async function details(){
     img.onkeydown=e=>{if(e.key==='Enter')gallery(img);};
   }
   const box=el('section','','post-extras');
-  const bar=el('div','','share');
-  const url=document.querySelector('link[rel=canonical]')?.href || location.href;
-  const title=entry.querySelector('h1').textContent;
-  async function copy(){
-    try{await navigator.clipboard.writeText(url);note.textContent='주소를 복사했습니다.';}
-    catch{prompt('주소를 복사해 주세요.',url);}
-  }
-  const note=el('span');
-  const share=()=>navigator.share ? navigator.share({title,url}).catch(e=>{if(e.name!=='AbortError')copy();}):copy();
-  bar.append(button('주소 복사',copy),button('공유',share),
-    button('카카오톡',async()=>{
-      if(navigator.share) return share();
-      await copy();
-      note.textContent='복사한 주소를 카카오톡 대화창에 붙여넣어 주세요.';
-    }),button('페이스북',()=>window.open('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url),'_blank','noopener,noreferrer')),
-    button('인쇄',()=>window.print()),note);
-  box.append(bar);
+  box.append(copyLink());
   body.after(box);
   try{
     const posts=await allPosts();
     const p=posts.find(v=>v.id===id);
-    if(!p||ticket!==relatedRevision)return;
-    const list=ordered(posts,p.kind);
-    const index=list.indexOf(p);
-    const used=new Set([id]);
-    function add(label,item){
-      if(!item)return;
-      used.add(item.id);
-      box.append(anchor(label+'　'+item.title,href(item.id)));
+    if(!p||ticket!==listRevision)return;
+    const group=p.kind==='publication'?'2':'1';
+    for(const b of document.querySelectorAll('[data-menu-column]'))b.classList.toggle('is-current',b.dataset.menuColumn===group);
+    box.append(boardList(ordered(posts,p.kind),p));
+  }catch{
+    if(ticket===listRevision){
+      const link=entry.querySelector('[data-entry-board]');
+      if(link)box.append(anchor('게시판에서 다른 글 보기 →',link.href));
     }
-    add('이전 글',list[index+1]);
-    add('다음 글',list[index-1]);
-    for(const q of list.filter(q=>!used.has(q.id)&&q.topic===p.topic).slice(0,3))add('관련 글',q);
-  }catch{ /* A failure in related posts must never hide the article. */ }
+  }
 }
 window.addEventListener('preview-posts-updated',()=>{if(entry)void details();});
 server.ready.then(() => {

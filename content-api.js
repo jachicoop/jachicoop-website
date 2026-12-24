@@ -8,7 +8,7 @@
   const postId = entryPage && (entryPage.dataset.seedPost || new URLSearchParams(location.search).get('id'));
   const connection = import('./firebase-config.js').then(async ({ default: config }) => {
     if (!config) throw new Error('Firebase 연결 설정을 기다리고 있습니다.');
-    const { connectFirestore } = await import('./firestore-cms.js?v=1217');
+    const { connectFirestore } = await import('./firestore-cms.js?v=1223');
     return connectFirestore(config);
   });
 

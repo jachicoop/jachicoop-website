@@ -289,11 +289,11 @@
   grid-column: 3;
 }
 
-.diagram-general, .diagram-audit, .diagram-report {
+.diagram-general {
   grid-row: 1;
 }
 
-.diagram-board { grid-row: 2; }
+.diagram-board, .diagram-audit { grid-row: 2; }
 .diagram-office { grid-row: 3; }
 
 .diagram-general, .diagram-office {
@@ -309,23 +309,10 @@
 }
 
 .diagram-report {
-  position: relative;
   grid-column: 4;
-  margin-inline: calc(4px - var(--diagram-unit-gap));
-  block-size: 1.5px;
-  background-image: repeating-linear-gradient(to right, var(--diagram-line) 0 6px, transparent 6px 11px);
-}
-
-.diagram-report::before {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 1px;
-  inline-size: 6px;
-  block-size: 6px;
-  border-inline-start: 1.5px solid var(--diagram-line);
-  border-block-end: 1.5px solid var(--diagram-line);
-  transform: translateY(-50%) rotate(45deg);
-  content: '';
+  grid-row: 2;
+  margin-inline: calc(0px - var(--diagram-unit-gap));
+  border-top: 1px dashed var(--diagram-line);
 }
 
 .diagram-board::before, .diagram-office::before, .diagram-office::after, .diagram-branches .diagram-unit::before {
@@ -486,12 +473,13 @@
 @media(max-width:650px) {
  .department-role,.origin-departments > div,.origin-results li {grid-template-columns:1fr;gap:10px}
  .origin-result-photo {aspect-ratio:1.8}
- .diagram-report {margin-inline:calc(61% - 1px) calc(4px - var(--diagram-unit-gap))}
  .diagram-branches a {min-height:44px}
  .diagram-branches {grid-template-columns:1fr;gap:8px;padding-left:18px}
  .diagram-branches::before {inset:calc(var(--diagram-level-gap) / -2) 50% 22px 5px;border-left:1px solid var(--diagram-line)}
  .diagram-branches .diagram-unit::before {inset:50% auto auto -14px;width:14px;height:0;border-top:1px solid var(--diagram-line)}
  .diagram-grid {--diagram-text-size:14px;--diagram-unit-height:40px;--diagram-level-gap:20px}
- .diagram-general,.diagram-board,.diagram-office {grid-column:2/5;width:74%;justify-self:center}
+ .diagram-grid {--center-width:74%}
+ .diagram-general,.diagram-board,.diagram-office {grid-column:2/5;width:var(--center-width);justify-self:center}
+ .diagram-report {grid-column:2/5;margin-inline-start:calc(50% + var(--center-width) / 2)}
  .organization-diagram {margin-inline:0}
 }

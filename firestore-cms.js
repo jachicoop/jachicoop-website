@@ -1,3 +1,4 @@
+import {validProduct} from './modules/product.js';
 const SDK_ROOT = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const publishLimit = 900 * 1024;
 
@@ -193,6 +194,19 @@ export async function connectFirestore(config, sdk) {
     return valid;
   }
 
+  async function products(method, body) {
+    const collection=client.collection(database,'cmsProducts');
+    const admin=await hasAdmin();
+    if(method==='GET'){
+      const source=admin ? collection : client.query(collection,client.where('data.visible','==',true));
+      const result=await client.getDocsFromServer(source);
+      return result.docs.map(postFrom);
+    }
+    if(!admin)throw cmsError('관리자 권한이 필요합니다.',403);
+    if(method!=='PUT' || !validProduct(body.product))throw cmsError('상품 정보를 확인해 주세요.',400);
+    return save(reference('cmsProducts',body.product.id),body.product,body.expected);
+  }
+
   async function request(path, { method = 'GET', body, postId } = {}) {
     try {
       if (path === '/api/session' && method === 'GET') return { isAdmin: await hasAdmin(), uid: auth.currentUser?.uid };
@@ -210,6 +224,7 @@ export async function connectFirestore(config, sdk) {
         await client.signOut(auth);
         return { isAdmin: false };
       }
+      if (path === '/api/products') return await products(method, body);
       if (path === '/api/trash' || path === '/api/drafts') return await privateData(path, method, body);
       if (path === '/api/content' && method === 'GET') return await readContent(postId);
       if (path === '/api/imagekit-upload' && method === 'POST') {

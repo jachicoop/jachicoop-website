@@ -150,3 +150,19 @@ test('조직도 포럼 기록과 메인 기본 행사는 같은 공개 글을 �
   assert.ok(read('organization.html').includes('href="'+forum.post+'"'));
   assert.equal(slides.length,(rootPage.match(/<img data-slide-image/g)||[]).length);
 });
+
+test('공통 메뉴의 소식, 자료실과 새 상점 위치가 모든 페이지에서 일치한다',()=>{
+  for(const file of pages){
+    const html=read(file);
+    if(!html.includes('class="site-header"'))continue;
+    const menu=html.split('id="mega-menu"')[1].split('</nav>')[0];
+    const news=menu.split('aria-label="소식"')[1].split('</ul>')[0];
+    const library=menu.split('aria-label="자료실"')[1].split('</ul>')[0];
+    assert.ok(news.includes('activity-board.html'),file);
+    assert.ok(!library.includes('activity-board.html'),file);
+    assert.ok(library.includes('shop.html')&&library.includes('publications-board.html'),file);
+  }
+  assert.match(read('activity-board.html'),/<span>소식<\/span>/);
+  assert.match(read('shop.html'),/id="edit-product"/);
+  assert.ok(read('support.html').indexOf('id="support-method"')<read('support.html').indexOf('id="support-purpose"'));
+});
