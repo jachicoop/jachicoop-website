@@ -6,11 +6,29 @@ import {GET} from '../api/post-seo.mjs';
 
 const post={id:'local-1',kind:'activity',topic:'교육',date:'2026-05-23',publishedAt:'2026-11-25',title:'공약 포럼',paragraphs:['청소년 활동']};
 const second={...post,id:'local-2',date:'2026-10-01',publishedAt:'2026-10-03'};
-test('행사일 기준 정렬과 상단 고정 기한',()=>{
+test('소식 게시판은 입력한 날짜가 최신인 순으로, 같은 날은 등록이 늦은 순으로 표시한다',()=>{
+  for (const kind of ['notice','recruitment','activity']) {
+    const older={...post,kind};
+    const newer={...second,kind};
+    const sameDay={...newer,id:'local-3',publishedAt:'2026-10-04'};
+    const list=[older,newer,sameDay];
+    assert.deepEqual(ordered(list,kind),[sameDay,newer,older],kind);
+    const fixed={...older,pinned:true,pinEnd:'2026-11-25'};
+    assert.equal(ordered([newer,fixed],kind,false,'2026-11-25')[0],fixed);
+    assert.equal(ordered([newer,fixed],kind,false,'2026-11-26')[0],newer);
+  }
+});
+test('책과 발간물, 통합 목록과 홈 공지·행사 신청은 등록순을 유지한다',()=>{
+  for (const kind of ['publication','notice','recruitment']) {
+    const list=[{...post,kind},{...second,kind}];
+    assert.equal(ordered(list,kind,true,'2026-05-01')[0],list[0]);
+    assert.equal(ordered(list,null)[0],list[0]);
+    if (kind==='publication') assert.equal(ordered(list,kind)[0],list[0]);
+  }
+});
+test('홈 활동 기록은 고정 여부와 관계없이 활동일순으로 표시한다',()=>{
   const pinned={...post,pinned:true,pinEnd:'2026-11-25'};
   const list=[second,pinned];
-  assert.equal(ordered(list,'activity',false,'2026-11-25')[0],pinned);
-  assert.equal(ordered(list,'activity',false,'2026-11-26')[0],second);
   assert.equal(ordered(list,'activity',true,'2026-11-25')[0],second);
   assert.equal(ordered([{...post,feature:false}],'activity',true).length,0);
 });

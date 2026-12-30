@@ -28,10 +28,11 @@ export function published(records, seed = initial) {
 }
 
 export function ordered(posts,kind,home=false,day=todayInKorea()) {
+  const byDate = kind==='activity' || (!home && (kind==='notice' || kind==='recruitment'));
   return posts.filter(p => (!kind || p.kind===kind) && (!home || (p.feature!==false &&
     (kind!=='recruitment' || statusOf(p,day)==='모집 중')))).sort((a,b) => {
     const priority = !home || kind==='notice' ? Number(pinned(b,day))-Number(pinned(a,day)) : 0;
-    const date = kind==='activity' ? b.date.localeCompare(a.date) : 0;
+    const date = byDate ? String(b.date ?? '').localeCompare(String(a.date ?? '')) : 0;
     return priority || date || String(b.publishedAt).localeCompare(String(a.publishedAt)) || b.id.localeCompare(a.id);
   });
 }
