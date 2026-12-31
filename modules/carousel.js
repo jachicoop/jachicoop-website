@@ -406,6 +406,8 @@ function setupCarousel(section,adminServer,isAdminMode,watchPhoto) {
     void saveEdit(() => applySlides(updated, Math.max(0, Math.min(index, updated.length - 1)), '슬라이드를 삭제했습니다.'));
   });
   resetButton.addEventListener('click', () => {
+    if (!isAdminMode() || !editor.open || saving) return;
+    if (!window.confirm('직접 만든 슬라이드가 모두 사라지고 홈페이지에 기본 슬라이드가 표시됩니다. 이 작업은 되돌릴 수 없습니다.\n\n기본 설정으로 복원할까요?')) return;
     void saveEdit(() => applySlides(defaults.map((slide) => ({...slide})), 0, '기본 설정으로 복원했습니다.'));
   });
   window.addEventListener('jachicoop-session', () => {

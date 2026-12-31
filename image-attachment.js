@@ -25,7 +25,10 @@
         canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
         ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-        if (blob?.size > 0 && blob.size <= sizeLimit && imageTypes.has(blob.type)) return blob;
+        if (blob?.size > 0 && blob.size <= sizeLimit && imageTypes.has(blob.type)) {
+          // Keep the original name so a restored draft can identify the default photo label.
+          return new File([blob], file.name, {type: blob.type});
+        }
         scale *= 0.77;
       }
     } finally {

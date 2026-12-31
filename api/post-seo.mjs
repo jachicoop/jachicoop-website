@@ -2,6 +2,7 @@ import { boards, statusOf, href } from '../modules/posts.js';
 import { readFile } from 'node:fs/promises';
 import firebaseConfig from '../firebase-config.js';
 import { renderPostBody } from '../post-body.mjs';
+import { manualSummary } from '../modules/post-fields.js';
 
 const site = 'https://www.jachicoop.com';
 const collection = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/cmsPosts`;
@@ -77,6 +78,7 @@ function renderBody(paragraphs, photos) {
 function renderPost(template, post, id) {
   const {title:board,href:boardHref} = boards[post.kind];
   const title = escape(post.title);
+  const summary = manualSummary(post);
   const paragraphs = post.paragraphs.filter((paragraph) => typeof paragraph === 'string' && paragraph.trim());
   const bodyText = [...paragraphs.join(' ').replace(/\s+/g, ' ').trim()];
   const description = escape(bodyText.length > 155 ? `${bodyText.slice(0, 154).join('')}…` : bodyText.join(''));
@@ -118,7 +120,7 @@ function renderPost(template, post, id) {
     .map((item) => link(item?.url, item?.name)).filter(Boolean) : [];
   const rich = renderPostBody(post.bodyDocument);
   const body = [
-    photo, ...(rich ? [`<div class="rich-body">${rich}</div>`] : renderBody(paragraphs, post.bodyPhotos)),
+    photo, ...(rich ? [`<div class="rich-body">${rich}</div>`] : renderBody(post.photoOnly ? [] : paragraphs, post.bodyPhotos)),
     factItems && `<dl class="entry-facts">${factItems}</dl>`,
     actions && `<div class="detail-actions">${actions}</div>`,
     attachments.length && `<section class="post-attachments"><h2>첨부파일</h2><ul>${attachments.map((item) => `<li>${item}</li>`).join('')}</ul></section>`,
@@ -137,8 +139,8 @@ function renderPost(template, post, id) {
     .replace(/<a [^>]*data-entry-board[^>]*>[^<]*<\/a>/, () => `<a href="${boardHref}" data-entry-board>${board}</a>`)
     .replace(/data-entry-title>[^<]*</, () => `data-entry-title>${title}<`)
     .replace(/data-entry-meta hidden><\/p>/, () => `data-entry-meta><span></span> ${escape(post.topic)} · ${dateLabel(post.date)}</p>`)
-    .replace(/data-entry-summary hidden><\/p>/, () => post.summary
-      ? `data-entry-summary>${escape(post.summary)}</p>` : 'data-entry-summary hidden></p>')
+    .replace(/data-entry-summary hidden><\/p>/, () => summary
+      ? `data-entry-summary>${escape(summary)}</p>` : 'data-entry-summary hidden></p>')
     .replace(/href="[^"]+" data-post-back/, () => `href="${boardHref}" data-post-back`)
     .replace(/(<article class="post-body" data-entry-body>)[\s\S]*?(<\/article>)/, (_, open, close) => `${open}\n${body}\n${close}`);
 }
