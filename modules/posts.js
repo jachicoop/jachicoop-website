@@ -19,6 +19,10 @@ export function statusOf(post, day = todayInKorea()) {
   return '모집 중';
 }
 
+export function recruitmentNotice(status) {
+  return status==='행사 종료' || status==='모집 마감' ? '신청이 끝난 행사입니다.' : '';
+}
+
 // A tombstone must win over a bundled article even after the trash expires.
 export function published(records, seed = initial) {
   const all = new Map(seed.map(p => [p.id,p]));
@@ -61,7 +65,8 @@ export function searchScore(post,query) {
   const words=query.trim().split(/\s+/).map(compactText).filter(Boolean);
   return words.every(word=>title.includes(word)||details.some(text=>text.includes(word))) ? 1 : 0;
 }
-export function matches(post,{query='',topic='',from='',to=''}) {
+export function matches(post,{query='',topic='',from='',to='',openOnly=false},day) {
+  if (openOnly && (post.kind!=='recruitment' || statusOf(post,day)!=='모집 중')) return false;
   if (topic && post.topic!==topic || from && post.date<from || to && post.date>to) return false;
   return !query.trim() || searchScore(post,query)>0;
 }

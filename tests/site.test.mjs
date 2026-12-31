@@ -9,6 +9,38 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 const verification = new Set(['google9860b71c0823430f.html','naverff3ce995c3d3ac164419d2f477691137.html']);
 const pages = readdirSync(root).filter(path => path.endsWith('.html') && !verification.has(path));
 const site = 'https://www.jachicoop.com/';
+test('없는 주소는 정적 파일 확인 뒤 404로 처리하고 구형 PNG 주소도 연결한다',()=>{
+  const config=JSON.parse(read('vercel.json'));
+  const routes=config.routes;
+  const files=routes.findIndex(r=>r.handle==='filesystem');
+  assert.ok(files>0);
+  const fallback=routes[files+1];
+  assert.equal(fallback.status,404);
+  assert.equal(fallback.dest,'/404.html');
+  assert.match('/missing/nested/page',new RegExp(fallback.src));
+  assert.ok(config.functions['api/post-seo.mjs'].includeFiles.includes('404.html'));
+  assert.ok(read('404.html').includes('href="/">길잡이 홈으로'));
+  const old=['catalog-discussion-20261011','catalog-youth-autonomy-1','catalog-youth-autonomy-2','founding-general-assembly'];
+  for(const name of old){
+    const path='/'+name+'.png';
+    const rule=routes.slice(0,files).find(r=>new RegExp(r.src).test(path));
+    assert.equal(path.replace(new RegExp(rule.src),rule.dest),'/'+name+'.webp');
+    const data=readFileSync(new URL(name+'.webp',root));
+    assert.equal(data.toString('ascii',8,12),'WEBP');
+  }
+});
+test('교육 요청서 대체 접수처와 행사 게시판 전용 선택 상자를 표시한다',()=>{
+  assert.match(read('contact.html'),/교육 신청<\/a>[\s\S]+구글 로그인이 필요합니다\.[\s\S]+mailto:jachicoop@gmail\.com/);
+  for(const [key,board] of Object.entries(boards)){
+    assert.equal(read(board.href).includes('name="openOnly"'),key==='recruitment');
+  }
+});
+test('두 정책의 시행일과 조합원 가입 항목 및 보유 기간 안내를 유지한다',()=>{
+  for(const file of ['privacy.html','terms.html']){
+    assert.match(read(file),/class="policy-date">시행일 2026년 11월 19일</);
+  }
+  assert.match(read('privacy.html'),/이름, 성별, 생년월일, 연락처, 이메일, 주소를 수집합니다\. 직업과 소속은 선택 사항입니다\. 미가입자의 자료는 절차 종료 후 파기/);
+});
 test('하단 정책 링크는 이용약관을 정확히 가리키고 현재 페이지만 표시한다',()=>{
   for(const page of ['privacy.html','terms.html','charter.html']){
     const nav=read(page).match(/<nav aria-label="하단 정책 안내">(.+?)<\/nav>/)[1];

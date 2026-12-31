@@ -16,10 +16,11 @@ export function boardView(grid,cardFor) {
   const previous=history.state?.board || {};
   let page=previous.page||1;
   let posts=[];
-  let size=matchMedia('(max-width: 900px)').matches ? '0':'15';
+  let size='15';
   try { size=localStorage.getItem(key)||size; } catch {}
   f.size.value=['0','15','30','45'].includes(size) ? size:'15';
   for (const k of ['query','from','to']) f[k].value=previous[k]||'';
+  if (f.openOnly) f.openOnly.checked=Boolean(previous.openOnly);
   more.hidden=!previous.expanded;
 
   function button(label,n,disabled=false,current=false) {
@@ -66,6 +67,7 @@ export function boardView(grid,cardFor) {
     e.preventDefault();
     clearTimeout(timer);
     for(const k of ['query','from','to','topic']) f[k].value='';
+    if (f.openOnly) f.openOnly.checked=false;
     page=1;
     draw();
   };

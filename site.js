@@ -79,6 +79,16 @@ Promise.resolve(adminServer?.ready).then(() => {
 });
 window.addEventListener('preview-posts-updated', syncAdminControls);
 
+// Retry the original once if ImageKit cannot serve the requested width.
+function retryOriginal(photo) {
+  if (!photo.srcset || !photo.src.startsWith('https://ik.imagekit.io/') || !photo.srcset.includes('/tr:w-')) return false;
+  photo.removeAttribute('srcset');
+  photo.removeAttribute('sizes');
+  return true;
+}
+document.addEventListener('error', event => {
+  if (event.target instanceof HTMLImageElement && retryOriginal(event.target)) event.stopPropagation();
+}, true);
 for (const photo of document.images) watchPhoto(photo);
 if(document.querySelector('.hero-carousel')) {
   import('./modules/carousel.js?v=1222b').then(({startCarousel})=>startCarousel(adminServer,isAdminMode,watchPhoto));
@@ -90,5 +100,5 @@ function watchPhoto(photo) {
     else photo.hidden = true;
   }
   photo.addEventListener('error', showFallback);
-  if (photo.getAttribute('src') && photo.complete && !photo.naturalWidth) showFallback();
+  if (photo.getAttribute('src') && photo.complete && !photo.naturalWidth && !retryOriginal(photo)) showFallback();
 }

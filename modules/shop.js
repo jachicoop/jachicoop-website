@@ -1,5 +1,6 @@
 import {el,anchor,button} from './dom.js';
 import {purchaseUrl} from './product.js';
+import {setPhotoSource} from '../post-body.mjs';
 
 const server=window.jachicoopServer;
 const status=document.querySelector('#shop-state');
@@ -35,7 +36,7 @@ function card(item){
   const img=el('img');
   img.loading='lazy';
   img.alt='';
-  img.src=item.image;
+  setPhotoSource(img,item.image,'auto, (max-width: 580px) 100vw, (max-width: 960px) 50vw, 400px');
   frame.append(img);
   article.append(frame,el('h2',item.title),el('p',item.description));
   const link=anchor('구매하러 가기',purchaseUrl(item.url));
@@ -66,6 +67,7 @@ async function refresh(){
       .sort((a,b)=>a.position-b.position || a.title.localeCompare(b.title,'ko'));
     grid.replaceChildren(...visible.map(card));
     status.textContent=visible.length?'':'현재 판매 중인 상품이 없습니다.';
+    if(!visible.length)status.append(anchor('책과 발간물 보기 →','publications-board.html'));
     status.hidden=visible.length>0;
     add.disabled=!server.isAdmin;
   }catch(e){
