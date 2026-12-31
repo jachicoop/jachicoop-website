@@ -4,7 +4,7 @@
   "buildCommand": "",
   "functions": {
     "api/post-seo.mjs": {
-      "includeFiles": "{entry.html,post-*.html,sitemap.xml}"
+      "includeFiles": "{404.html,entry.html,post-*.html,sitemap.xml}"
     }
   },
   "routes": [
@@ -12,7 +12,9 @@
     { "src": "^/sitemap\\.xml$", "dest": "/api/post-seo?mode=sitemap" },
     { "src": "^/entry\\.html$", "dest": "/api/post-seo?mode=entry" },
     { "src": "^/post-([a-z0-9-]+)\\.html$", "dest": "/api/post-seo?mode=built-in&seed=$1" },
-    { "src": "^/(?:tests/.*|docs/.*|firestore\\.rules|README\\.md)$", "status": 404 },
-    { "handle": "filesystem" }
+    { "src": "^/(catalog-discussion-20261011|catalog-youth-autonomy-[12]|founding-general-assembly)\\.png$", "dest": "/$1.webp" },
+    { "src": "^/(?:tests/.*|docs/.*|firestore\\.rules|README\\.md)$", "dest": "/404.html", "status": 404 },
+    { "handle": "filesystem" },
+    { "src": "^/.*$", "dest": "/404.html", "status": 404 }
   ]
 }

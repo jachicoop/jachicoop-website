@@ -1,7 +1,7 @@
 import {el,formattedBody,setupBodyEditor} from './modules/legacy-body.js';
-import { href as detailHref, ordered, boards, todayInKorea, statusOf, pinned, published } from './modules/posts.js';
+import { href as detailHref, ordered, boards, todayInKorea, statusOf, recruitmentNotice, pinned, published } from './modules/posts.js';
 import { boardView } from './modules/board.js?v=1222b';
-import { renderPostBody } from './post-body.mjs';
+import { renderPostBody, setPhotoSource } from './post-body.mjs';
 import { manualSummary, postText, recruitmentDateError } from './modules/post-fields.js';
 import { setupAttachments, readAttachments } from './modules/attachments.js';
 import catalog from './modules/catalog.js';
@@ -84,14 +84,14 @@ import catalog from './modules/catalog.js';
     return el('span', 'recruitment-status '+(status === '모집 중' ? 'is-open':'is-closed'), status);
   }
 
-  function photoFor(post, source, width, height) {
+  function photoFor(post, source, width, height, sizes) {
     const photo = el('img');
-    photo.src = source;
     photo.alt = typeof post.alt === 'string' ? post.alt : post.title;
     photo.width = width;
     photo.height = height;
     photo.loading = 'lazy';
     photo.referrerPolicy = 'no-referrer';
+    setPhotoSource(photo, source, sizes);
     photo.addEventListener('error', () => { photo.hidden = true; });
     return photo;
   }
@@ -108,7 +108,8 @@ import catalog from './modules/catalog.js';
     const photo = safeImage(post.image);
     const coverStyle = !photo ? 'story-type' : (post.kind === 'activity' ? '' : 'document-media');
     const cover = el('span', `story-media ${coverStyle}`.trim());
-    cover.append(photo ? photoFor(post, photo, 680, 420) : el('span', '', boards[post.kind].title));
+    const sizes = 'auto, (max-width: 570px) calc(100vw - 40px), (max-width: 1240px) 33vw, 400px';
+    cover.append(photo ? photoFor(post, photo, 680, 420, sizes) : el('span', '', boards[post.kind].title));
     const copy = el('div', 'story-copy');
     const meta = el('p', 'meta');
     const date = el('time', '', dateLabel(post.date));
@@ -149,7 +150,7 @@ import catalog from './modules/catalog.js';
         link.href = detailHref(post.id);
         const cover = kind === 'publication' && safeImage(post.image);
         if (cover) {
-          const photo = photoFor(post, cover, 96, 128);
+          const photo = photoFor(post, cover, 96, 128, '96px');
           photo.alt = '';
           link.prepend(photo);
         }
@@ -269,6 +270,8 @@ import catalog from './modules/catalog.js';
         ['행사 일정', [dateLabel(post.date), info.eventTime].filter(Boolean).join(' ')],
         ['장소', info.place], ['대상', info.audience], ['신청 마감일', dateLabel(info.deadline)],
       ], closed);
+      const notice = recruitmentNotice(closed);
+      if (notice) body.append(el('p', 'application-notice', notice));
       if (closed === '모집 중' && httpsUrl(info.applicationUrl)) {
         const application = el('div', 'post-application');
         appendLink(application, info.applicationUrl, '신청하기', 'button');
@@ -286,8 +289,8 @@ import catalog from './modules/catalog.js';
         if (download) download.download = '';
       }
     }
-    const rendered = previewHtml ?? renderPostBody(post.bodyDocument);
-    const rich = !rendered && typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml);
+    const rendered = previewHtml ?? renderPostBody(post.bodyDocument, undefined, {responsive:true});
+    const rich = !rendered && typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml, undefined, {responsive:true});
     if (rendered || rich?.textContent?.trim() || (post.photoOnly && rich?.querySelector('img'))) {
       const container = el('div', 'rich-body');
       if (rendered) container.innerHTML = rendered;

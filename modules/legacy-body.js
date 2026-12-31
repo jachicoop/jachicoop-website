@@ -1,5 +1,5 @@
 // Older posts may only have bodyHtml. Never inject that markup without the allowlist.
-import {photoUrl as bodyPhotoUrl, safeLink, renderPostBody} from '../post-body.mjs';
+import {photoUrl as bodyPhotoUrl, safeLink, renderPostBody, setPhotoSource} from '../post-body.mjs';
 import {tableFromClipboard, photoFiles} from './paste.js';
 import {iconButtons} from './toolbar.js';
 export function el(tag, className, text) {
@@ -19,7 +19,7 @@ const bodyColor = /^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|rgb\(\s*\d{1,3}\s*,\s*\d{1,3
 const bodyPhotoAlignments = new Set(['inline', 'left', 'center', 'right']);
 const textAlignmentCommands = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify:'justifyFull' };
 
-export function formattedBody(markup, drafts) {
+export function formattedBody(markup, drafts, {responsive=false}={}) {
   const source = el('template');
   source.innerHTML = markup;
   const result = document.createDocumentFragment();
@@ -37,7 +37,8 @@ export function formattedBody(markup, drafts) {
         const src = drafts?.has(raw) ? raw : bodyPhotoUrl(raw);
         if (src) {
           const photo = el('img', 'body-photo');
-          photo.src = src;
+          if (responsive) setPhotoSource(photo,src);
+          else photo.src = src;
           photo.alt = node.alt.slice(0, 150);
           if (bodyPhotoAlignments.has(node.dataset.photoAlign)) photo.dataset.photoAlign = node.dataset.photoAlign;
           if (node.hasAttribute('data-photo-cover')) photo.dataset.photoCover = '';

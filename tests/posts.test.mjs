@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {published, ordered, statusOf, matches, searchScore, pageOf} from '../modules/posts.js';
-import {renderPostBody, imagesOf, safeLink} from '../post-body.mjs';
+import {published, ordered, statusOf, matches, searchScore, pageOf, recruitmentNotice} from '../modules/posts.js';
+import {renderPostBody, imagesOf, safeLink, imageCandidates} from '../post-body.mjs';
 import {GET} from '../api/post-seo.mjs';
 import {manualSummary, postText, recruitmentDateError} from '../modules/post-fields.js';
 
@@ -145,6 +145,60 @@ function wrap(v){
   return {stringValue:v};
 }
 const request=path=>GET(new Request('https://www.jachicoop.com/'+path));
+test('모집일 경계와 검색 조건을 함께 적용하고 예정 행사에는 마감 안내를 붙이지 않는다',()=>{
+  const event={...post,kind:'recruitment',recruitment:{opens:'2026-05-20',deadline:'2026-05-22'}};
+  const filters={query:'포럼',topic:'교육',from:'2026-05-23',openOnly:'on'};
+  for(const [day,open,ended] of [[19,false,false],[20,true,false],[22,true,false],[23,false,true],[24,false,true]]){
+    const date='2026-05-'+day;
+    assert.equal(matches(event,filters,date),open);
+    assert.equal(recruitmentNotice(statusOf(event,date)),ended?'신청이 끝난 행사입니다.':'');
+    assert.equal(matches(event,{...filters,openOnly:false},date),true);
+  }
+  assert.equal(matches(event,{...filters,query:'다른 검색어'},'2026-05-21'),false);
+  assert.equal(matches({...event,recruitment:{closed:true}},filters,'2026-05-21'),false);
+});
+test('서버 행사 화면에서도 마감 안내와 신청 버튼을 구분한다',async t=>{
+  const value={...post,date:'2099-12-31',kind:'recruitment'};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({fields:{data:wrap(value)}}));
+  for(const [fields,open,done] of [[{},true,false],[{closed:true},false,true],[{opens:'2099-12-01'},false,false],[{deadline:'2000-01-01'},false,true]]){
+    value.recruitment={...fields,applicationUrl:'https://example.test/apply'};
+    const html=await (await request('entry.html?id=local-1')).text();
+    assert.equal(html.includes('>신청하기</a>'),open);
+    assert.equal(html.includes('신청이 끝난 행사입니다.'),done);
+  }
+});
+test('목록·본문용 사진은 원본 주소와 저장 서식을 보존하고 변환 가능한 주소만 처리한다',()=>{
+  const src='https://ik.imagekit.io/mock/photos/a.jpg?v=1&x=2';
+  for(const other of ['logo.png','blob:local','https://example.test/a.jpg',src+'&ik-s=abc',src+'&tr=w-120',src.replace('photos/','tr:w-100/')]){
+    assert.equal(imageCandidates(other),'');
+  }
+  const document={type:'doc',content:[{type:'paragraph',content:[
+    {type:'image',attrs:{src}},{type:'collage',attrs:{photos:[{src},{src}]}}
+  ]}]};
+  const original=renderPostBody(document);
+  const display=renderPostBody(document,undefined,{responsive:true});
+  assert.equal(display.split(' srcset=').length-1,3);
+  assert.equal(display.split('src="'+src.replace('&','&amp;')+'"').length-1,3);
+  assert.ok(display.includes('/mock/tr:w-400/photos/a.jpg?v=1&amp;x=2 400w'));
+  assert.doesNotMatch(original,/srcset|tr:w-/);
+  assert.equal(renderPostBody(document),original);
+});
+test('없는 글과 삭제한 글은 한국어 홈 안내와 404를 반환하고 HEAD는 본문을 비운다',async t=>{
+  const fake=t.mock.method(globalThis,'fetch',async()=>new Response('',{status:404}));
+  for(const path of ['entry.html','entry.html?id=local-none','post-none.html','entry.html?id=not-valid']){
+    const response=await request(path);
+    assert.equal(response.status,404);
+    assert.match(await response.text(),/페이지를 찾을 수 없습니다[\s\S]+href="\/">길잡이 홈으로/);
+  }
+  assert.equal((await request('post-discussion-recruitment.html')).status,200);
+  fake.mock.mockImplementation(async()=>Response.json({fields:{data:wrap({id:'discussion-recruitment',deleted:true})}}));
+  const deleted=await request('post-discussion-recruitment.html');
+  assert.equal(deleted.status,404);
+  assert.match(await deleted.text(),/길잡이 홈으로/);
+  const head=await GET(new Request('https://example.test/entry.html?id=local-none',{method:'HEAD'}));
+  assert.equal(head.status,404);
+  assert.equal(head.body,null);
+});
 test('게시판을 옮긴 뒤에도 최초 응답의 주소, 표, 목록, 첨부 이름과 새 게시판 링크를 유지한다',async t=>{
   const value={...post,kind:'notice',attachments:[{url:'https://example.test/a',name:'안내서'}],
     bodyDocument:{type:'doc',content:[

@@ -179,6 +179,9 @@ h3 { font-size: 21px; line-height: 1.4; letter-spacing: -.055em; }
 .post-nav { display: flex; flex-wrap: wrap; gap: 8px; max-width: 760px; margin: 0 auto 20px; }
 .post-nav .button { min-height: 44px; }
 .post-application { margin-block: 20px; }
+.post-body .application-notice { padding: 12px 16px; margin-block: 18px; background: var(--soft); border-left: 3px solid var(--accent-text); font-weight: 700; }
+.contact-panel .request-guide { margin-top: 12px; font-size: 15px; line-height: 1.75; word-break: keep-all; }
+.request-guide .text-link { display: inline; margin: 0; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .post-photo img { max-height: 490px; border: 1px solid var(--line); border-radius: 8px; object-fit: contain; }
 .post-photo figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .contact-panel { padding-bottom: 9px; }

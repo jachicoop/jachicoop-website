@@ -18,6 +18,35 @@ export function photoUrl(src) {
   }
 }
 
+// Keep the original src for zoom, downloads and future edits. Only readers
+// receive size candidates. Signed and already transformed URLs are left alone.
+export function imageCandidates(src) {
+  const original = photoUrl(src);
+  if (!original) return '';
+  const url = new URL(original);
+  if (url.searchParams.has('tr') || url.searchParams.has('ik-s') ||
+      url.pathname.includes('/tr:') || !/^\/[\w-]+\/.+/.test(url.pathname)) return '';
+  return [96,192,320,400,480,640,800,960,1200,1600,2048].map(width => {
+    const resized = original.replace(/^(https:\/\/ik\.imagekit\.io\/[\w-]+\/)/, '$1tr:w-'+width+'/');
+    return resized.replaceAll(',', '%2C')+' '+width+'w';
+  }).join(', ');
+}
+
+const bodySize = '(max-width: 800px) calc(100vw - 40px), 760px';
+export function imageAttributes(src, sizes=bodySize) {
+  const candidates = imageCandidates(src);
+  return candidates ? ' sizes="'+escape(sizes)+'" srcset="'+escape(candidates)+'"' : '';
+}
+
+export function setPhotoSource(photo,src,sizes=bodySize) {
+  const candidates = imageCandidates(src);
+  if (candidates) {
+    photo.sizes = sizes;
+    photo.srcset = candidates;
+  }
+  photo.src = src;
+}
+
 export function photoWidth(value) {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return null;
   const width = Number(value);
@@ -85,7 +114,7 @@ export function imagesOf(doc) {
 function source(url, local) {
   return local?.has(url) ? url : photoUrl(url);
 }
-export function renderCollage(attrs, local) {
+export function renderCollage(attrs, local, responsive=false) {
   if (!Array.isArray(attrs?.photos)) return '';
   const {photos,layout} = attrs;
   const clamp = (n, fallback, min=0,max=100) => Math.min(max,Math.max(min,Number.isFinite(+n)?+n:fallback));
@@ -100,16 +129,18 @@ export function renderCollage(attrs, local) {
   const items = photos.map(p=>{
     const src=source(p?.src,local);
     if(!src)return '';
-    return '<img loading="lazy" src="'+escape(src)+'" alt="'+escape(p.alt)+'" style="object-position:'+clamp(p.x,50)+'% '+clamp(p.y,50)+'%">';
+    const sizes = layout==='single' || layout==='mix' ? bodySize : '(max-width: 800px) '+Math.ceil(100/cols)+'vw, '+Math.ceil(760/cols)+'px';
+    const extra = responsive ? imageAttributes(src, 'auto, '+sizes) : '';
+    return '<img loading="lazy"'+extra+' src="'+escape(src)+'" alt="'+escape(p.alt)+'" style="object-position:'+clamp(p.x,50)+'% '+clamp(p.y,50)+'%">';
   }).join('');
   const mode=layout==='mix'?' mix':layout==='single'?' individual':'';
   return items?'<span class="collage'+mode+'" style="'+escape(rules.join(';'))+'">'+items+'</span>':'';
 }
 
-function render(node, depth = 0, local) {
+function render(node, depth = 0, local, responsive) {
   if (!node || depth > 10) return '';
   const content = () => Array.isArray(node.content)
-    ? node.content.map((child) => render(child, depth + 1, local)).join('') : '';
+    ? node.content.map((child) => render(child, depth + 1, local, responsive)).join('') : '';
   switch (node.type) {
     case 'doc':
       return content();
@@ -141,7 +172,7 @@ function render(node, depth = 0, local) {
     }
     case 'hardBreak':
       return '<br>';
-    case 'collage': return renderCollage(node.attrs,local);
+    case 'collage': return renderCollage(node.attrs,local,responsive);
     case 'image': {
       const attrs = node.attrs ?? {};
       const src = source(attrs.src,local);
@@ -150,7 +181,8 @@ function render(node, depth = 0, local) {
       const width = photoWidth(attrs.width);
       const widthStyle = width ? ` width="${width}" style="width:${width}px"` : '';
       const cover = attrs.cover === true ? ' data-photo-cover=""' : '';
-      return `<img class="body-photo" src="${escape(src)}" alt="${escape(String(attrs.alt ?? '').slice(0, 150))}" data-photo-align="${alignment}"${widthStyle}${cover} loading="lazy" decoding="async">`;
+      const extra = responsive ? imageAttributes(src, width ? 'auto, '+bodySize : bodySize) : '';
+      return `<img class="body-photo"${extra} src="${escape(src)}" alt="${escape(String(attrs.alt ?? '').slice(0, 150))}" data-photo-align="${alignment}"${widthStyle}${cover} loading="lazy" decoding="async">`;
     }
     case 'text': {
       let text = escape(node.text);
@@ -170,6 +202,6 @@ function render(node, depth = 0, local) {
   }
 }
 
-export function renderPostBody(document, local) {
-  return document?.type === 'doc' ? render(document, 0, local) : '';
+export function renderPostBody(document, local, {responsive=false}={}) {
+  return document?.type === 'doc' ? render(document, 0, local, responsive) : '';
 }

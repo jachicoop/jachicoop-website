@@ -1,7 +1,7 @@
-import { boards, statusOf, href } from '../modules/posts.js';
+import { boards, statusOf, recruitmentNotice, href } from '../modules/posts.js';
 import { readFile } from 'node:fs/promises';
 import firebaseConfig from '../firebase-config.js';
-import { renderPostBody } from '../post-body.mjs';
+import { renderPostBody, imageAttributes } from '../post-body.mjs';
 import { manualSummary } from '../modules/post-fields.js';
 
 const site = 'https://www.jachicoop.com';
@@ -11,6 +11,11 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) =>
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
 const readEntry = () => readFile(new URL('../entry.html', import.meta.url), 'utf8');
+async function notFound(request) {
+  const html = await readFile(new URL('../404.html', import.meta.url), 'utf8').catch(() =>
+    '<!doctype html><html lang="ko"><meta charset="utf-8"><title>길잡이</title><h1>페이지를 찾을 수 없습니다</h1><a href="/">길잡이 홈으로</a></html>');
+  return output(request, html, 404);
+}
 const readSitemap = () => readFile(new URL('../sitemap.xml', import.meta.url), 'utf8');
 const hrefFor = id => '/' + href(id);
 
@@ -66,7 +71,7 @@ function renderBody(paragraphs, photos) {
       || position < 0 || position > paragraphs.length) continue;
     const alt = typeof item.alt === 'string' ? item.alt.slice(0, 150) : '';
     if (!atParagraph.has(position)) atParagraph.set(position, []);
-    atParagraph.get(position).push(`<img class="body-photo" src="${escape(url)}" alt="${escape(alt)}" loading="lazy" decoding="async">`);
+    atParagraph.get(position).push(`<img class="body-photo"${imageAttributes(url)} src="${escape(url)}" alt="${escape(alt)}" loading="lazy" decoding="async">`);
   }
 
   const body = paragraphs.flatMap((paragraph, index) => [
@@ -91,7 +96,7 @@ function renderPost(template, post, id) {
     && /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(post.image);
   const image = dataImage ? post.image : safeUrl(post.image, true);
   const photo = image && post.coverFromBody !== true
-    ? `<figure class="post-photo"><img src="${escape(image)}" alt="${escape(post.alt || post.title)}" decoding="async"></figure>`
+    ? `<figure class="post-photo"><img${imageAttributes(image)} src="${escape(image)}" alt="${escape(post.alt || post.title)}" decoding="async"></figure>`
     : '';
   const socialImage = image && !dataImage
     ? `\n  <meta property="og:image" content="${escape(new URL(image, site).href)}">`
@@ -101,6 +106,7 @@ function renderPost(template, post, id) {
   const publication = post.publication ?? {};
   const status = statusOf(post);
   const closed = status !== '모집 중';
+  const notice = post.kind === 'recruitment' && recruitmentNotice(status);
   const facts = post.kind === 'recruitment' ? [
     ['행사 날짜', [dateLabel(post.date), recruitment.eventTime].filter(Boolean).join(' ')],
     ['장소', recruitment.place], ['대상', recruitment.audience], ['신청 마감', dateLabel(recruitment.deadline)],
@@ -118,10 +124,11 @@ function renderPost(template, post, id) {
   ].filter(Boolean).join('');
   const attachments = Array.isArray(post.attachments) ? post.attachments
     .map((item) => link(item?.url, item?.name)).filter(Boolean) : [];
-  const rich = renderPostBody(post.bodyDocument);
+  const rich = renderPostBody(post.bodyDocument, undefined, {responsive:true});
   const body = [
     photo, ...(rich ? [`<div class="rich-body">${rich}</div>`] : renderBody(post.photoOnly ? [] : paragraphs, post.bodyPhotos)),
     factItems && `<dl class="entry-facts">${factItems}</dl>`,
+    notice && `<p class="application-notice">${notice}</p>`,
     actions && `<div class="detail-actions">${actions}</div>`,
     attachments.length && `<section class="post-attachments"><h2>첨부파일</h2><ul>${attachments.map((item) => `<li>${item}</li>`).join('')}</ul></section>`,
   ].filter(Boolean).join('\n');
@@ -230,14 +237,14 @@ export async function GET(request) {
       console.warn('Post template unavailable', error.code ?? error.name);
       return minimalEntry;
     });
-    if (!validId) return output(request, template, 404);
+    if (!validId) return notFound(request);
     const post = await readPost(id);
-    if (post?.deleted === true) return output(request, template, 404);
+    if (post?.deleted === true) return notFound(request);
     if (post?.id === id && typeof post.title === 'string' && post.title.trim()
       && Object.hasOwn(boards, post.kind) && Array.isArray(post.paragraphs) && post.paragraphs.length) {
       return output(request, renderPost(template, post, id));
     }
-    if (post) return output(request, template, 404);
+    if (post) return notFound(request);
     if (seed) {
       const builtIn = await readFile(new URL(`../post-${id}.html`, import.meta.url), 'utf8').catch((error) => {
         if (error.code === 'ENOENT') return null;
@@ -245,11 +252,11 @@ export async function GET(request) {
       });
       if (builtIn) return output(request, builtIn);
     }
-    return output(request, template, 404);
+    return notFound(request);
   } catch (error) {
     console.error('Unable to serve post SEO response', sitemap ? 'sitemap' : 'entry', error.message);
     if (sitemap) return output(request, '잠시 후 다시 시도해 주세요.', 503, 'text/plain', { 'Retry-After': '60' });
-    if (!validId) return output(request, template, 404);
+    if (!validId) return notFound(request);
     return output(request, browserEntry(template, id), 503, 'text/html', { 'Retry-After': '60' });
   }
 }

@@ -83,7 +83,7 @@ export default [
     "title": "청소년 자치 토론회 참여자 모집",
     "shortTitle": "청소년의 주도성은 어떻게 자라는가?",
     "summary": "청소년과 교사, 활동가가 만나 청소년 자치를 돕는 사람과 학교의 역할을 이야기합니다.",
-    "image": "catalog-discussion-20261011.png",
+    "image": "catalog-discussion-20261011.webp",
     "alt": "청소년 자치 토론회 포스터. 10월 11일 오후 1시부터 3시 30분까지 인천도서관 3층 세미나실.",
     "paragraphs": [
       "청소년이 스스로 기획하고 행동하는 힘은 어떤 환경에서 자랄까요? 자치 활동에 참여해 온 청소년과 현장 조력자들이 경험을 나누고, 학교와 마을에서 필요한 지원을 함께 이야기하는 자리입니다.",
@@ -110,7 +110,7 @@ export default [
     "title": "청소년, 자치를 말하다 1권 · 각양각색 청소년 자치",
     "shortTitle": "각양각색 청소년 자치",
     "summary": "학교 안팎에서 생활과 배움의 방향을 스스로 고르고, 마을에서 발견한 문제를 제안으로 바꾼 경험을 모았습니다.",
-    "image": "catalog-youth-autonomy-1.png",
+    "image": "catalog-youth-autonomy-1.webp",
     "alt": "푸른색 표지의 청소년, 자치를 말하다 1권 각양각색 청소년 자치",
     "paragraphs": [
       "학교를 벗어나 다른 배움터를 찾은 일, 전시를 준비하면서 동료의 생각을 듣게 된 일, 학교 급식에 관한 의견을 조사해 정책을 제안한 일이 실려 있습니다. 자치를 경험한 청소년들이 각자의 활동을 자기 말로 기록했습니다.",
@@ -121,7 +121,7 @@ export default [
     "sourceLabel": "길잡이의 책 소개 읽기",
     "publication": {
       "accessText": "비매품으로 제작한 책입니다. 본문 열람과 배포에 관한 문의는 길잡이 연락처로 보내 주세요.",
-      "previewUrl": "catalog-youth-autonomy-1.png",
+      "previewUrl": "catalog-youth-autonomy-1.webp",
       "previewLabel": "표지 크게 보기",
       "dateLabel": "공개 소개일"
     }
@@ -135,7 +135,7 @@ export default [
     "title": "청소년, 자치를 말하다 2권 · 세상에 던지는 질문",
     "shortTitle": "세상에 던지는 질문",
     "summary": "처음 회의에서 손을 든 순간부터 위원장이 된 뒤 도움을 구하기까지, 다른 사람과 함께 결정하는 경험을 모았습니다.",
-    "image": "catalog-youth-autonomy-2.png",
+    "image": "catalog-youth-autonomy-2.webp",
     "alt": "초록색 표지의 청소년, 자치를 말하다 2권 세상에 던지는 질문",
     "paragraphs": [
       "친구의 권유로 청소년 기관을 찾아가서 직접 행사를 기획한 일, 맡은 역할이 버거워 동료에게 도움을 구한 일, 여러 사람이 함께 쓰는 공간의 규칙을 고민한 일이 실려 있습니다.",
@@ -146,7 +146,7 @@ export default [
     "sourceLabel": "길잡이의 책 소개 읽기",
     "publication": {
       "accessText": "비매품으로 제작한 책입니다. 본문 열람과 배포에 관한 문의는 길잡이 연락처로 보내 주세요.",
-      "previewUrl": "catalog-youth-autonomy-2.png",
+      "previewUrl": "catalog-youth-autonomy-2.webp",
       "previewLabel": "표지 크게 보기",
       "dateLabel": "공개 소개일"
     }
