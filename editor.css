@@ -1,10 +1,30 @@
 /* The editing viewport scrolls independently of the formatting controls. */
 .post-editor,.post-editor .preview-form,.post-editor .form-field {min-width:0}
 .post-editor .preview-form {max-width:960px}
+.post-editor .topic-field {min-width:0}
+.post-editor .topic-field + label {align-self:start}
+.post-editor [data-topic-hints]:not(:empty) {display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.post-editor [data-topic-hints] button {padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:#faf9f6;color:var(--ink);font:inherit;font-size:13px;overflow-wrap:anywhere}
+.post-editor [data-topic-hints] button:hover {background:#ffedcf}
+.post-editor .block-tools {display:flex;gap:6px;flex-wrap:wrap;margin:3px 0}
+.post-editor .block-tools button {border:1px solid var(--line);padding:5px 9px}
+.post-editor .block-tools button[aria-pressed=true] {border-color:var(--accent-text)}
+.post-editor .selected-photo-controls input[data-photo-alt] {width:min(100%,255px)}
+.post-editor .editor-attachments {min-width:0}
+.attachment-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;align-items:end;gap:8px;margin:12px 0}
+.attachment-row button {color:var(--accent-text);background:white;border:1px solid var(--line);border-radius:5px;min-height:42px;padding:0 10px}
+.post-editor [data-move-note] {border-left:3px solid var(--accent-text)}
+.popup.preview .entry-facts dd {min-width:0}
+@media(max-width:600px){
+ .attachment-row {grid-template-columns:minmax(0,1fr) auto}
+ .attachment-row label:first-child {grid-column:1/-1}
+}
 .post-editor .posting-date-error {display:block;color:#a32616;font-size:14px;line-height:1.5;margin-top:6px}
 .post-editor input[aria-invalid="true"] {border:2px solid #a32616;scroll-margin-block:140px}
 .post-editor #editor-body {height:clamp(260px,61dvh,750px);overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding:16px}
 #editor-body .tiptap {min-height:100%;outline:none}
+#editor-body :is(p,li) {color:inherit}
+#editor-body .tiptap > p + p {margin-top:1em}
 #editor-body:focus-within {outline:2px solid #da850c}
 #editor-body .body-photo {max-height:38dvh;object-fit:contain}
 #manager {margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}

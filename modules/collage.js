@@ -74,7 +74,8 @@ export function configureGroup(editor,drafts,pos,attrs,existing=false){
       const alt=el('input');
       alt.value=item.alt||'';
       alt.maxLength=150;
-      alt.placeholder='사진 설명';
+      alt.placeholder='사진 속 장면을 설명해 주세요';
+      alt.setAttribute('aria-label',(i+1)+'번째 사진 설명');
       alt.oninput=()=>{item.alt=alt.value;};
       const upload=el('input');
       upload.type='file';
@@ -86,7 +87,7 @@ export function configureGroup(editor,drafts,pos,attrs,existing=false){
         try {
           drafts.set(src,{file:await window.jachicoopImages.preparePhoto(f,src)});
           item.src=src;
-          item.alt=f.name;
+          item.alt='';
           refresh();
         } catch(e){URL.revokeObjectURL(src);alert(e.message);}
       };

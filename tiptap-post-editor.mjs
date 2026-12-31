@@ -2,7 +2,8 @@ import { collageNode, configureGroup, clearCovers } from './modules/collage.js';
 import { iconButtons, editLink, shortcuts } from './modules/toolbar.js';
 import { imagesOf, safeLink } from './post-body.mjs';
 import {copyFormattingToolbar,followTextSelection,textFormattingTools} from './modules/selection.js';
-import { Editor } from '@tiptap/core';
+import { Editor, Node as TiptapNode } from '@tiptap/core';
+import {tableFromClipboard, photoFiles} from './modules/paste.js';
 import Image from '@tiptap/extension-image';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { BackgroundColor, Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
@@ -10,6 +11,20 @@ import StarterKit from '@tiptap/starter-kit';
 import { photoAlignments, photoUrl, photoWidth, renderPostBody, textAlignments, textColor, textFontFamily, textFontSize } from './post-body.mjs';
 
 const textCommands = { bold:'toggleBold', underline:'toggleUnderline', italic:'toggleItalic', strike:'toggleStrike' };
+
+// Only the structural table elements are allowed. Clipboard CSS and event handlers are discarded.
+const tableNodes=[
+  TiptapNode.create({name:'table',group:'block',content:'tableRow+',isolating:true,
+    parseHTML:()=>[{tag:'table'}],
+    renderHTML:()=>['div',{class:'post-table'},['table',['tbody',0]]]}),
+  TiptapNode.create({name:'tableRow',content:'(tableHeader | tableCell)+',
+    parseHTML:()=>[{tag:'tr'}],renderHTML:()=>['tr',0]}),
+  ...['th','td'].map(tag=>TiptapNode.create({
+    name:tag==='th'?'tableHeader':'tableCell',content:'paragraph+',isolating:true,
+    addAttributes:()=>({colspan:{default:1,parseHTML:el=>el.colSpan},rowspan:{default:1,parseHTML:el=>el.rowSpan}}),
+    parseHTML:()=>[{tag}],renderHTML:({HTMLAttributes})=>[tag,HTMLAttributes,0]
+  })),
+];
 
 function initialContent(original, previousHtml) {
   // Re-parsing HTML would discard the collage attributes.
@@ -78,6 +93,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   const selectionToolbar = copyFormattingToolbar(toolbar);
   const textToolbars = [toolbar, selectionToolbar].map(textFormattingTools);
   const textAlignmentButtons = [...form.querySelectorAll('[data-text-alignment]')];
+  const blocks = [...form.querySelectorAll('[data-block]')];
   const photoTools = form.querySelector('[data-selected-photo]');
   const widths = photoTools.querySelector('[data-photo-width]');
   const photoAlt = photoTools.querySelector('[data-photo-alt]');
@@ -88,6 +104,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   let preparing = false;
 
   function updateTools(editor) {
+    for (const button of blocks) button.setAttribute('aria-pressed',String(editor.isActive(button.dataset.block)));
     for (const button of textAlignmentButtons) {
       button.setAttribute('aria-pressed', String(editor.isActive({ textAlign: button.dataset.textAlignment })));
     }
@@ -122,13 +139,14 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     element: mount,
     extensions: [
       StarterKit.configure({
-        blockquote: false, bulletList: false, code: false, codeBlock: false, heading: false,
+        blockquote: false, code: false, codeBlock: false, heading: {levels:[2]},
         horizontalRule: false,
         link: { openOnClick:false, autolink:true, linkOnPaste:true, defaultProtocol:'https',
-          isAllowedUri:value=>Boolean(safeLink(value)) }, orderedList: false, listItem: false, listKeymap: false,
+          isAllowedUri:value=>Boolean(safeLink(value)) },
       }),
       TextStyle, FontFamily, FontSize, Color, BackgroundColor,
-      TextAlign.configure({ types: ['paragraph'], alignments: [...textAlignments], defaultAlignment: 'left' }),
+      TextAlign.configure({ types: ['paragraph','heading'], alignments: [...textAlignments], defaultAlignment: 'left' }),
+      ...tableNodes,
       imageExtension(drafts), collageNode(drafts),
     ],
     content: initialContent(original, previousHtml),
@@ -138,6 +156,25 @@ export function setupTiptapBody(form, original, previousHtml, server) {
         'aria-labelledby': 'editor-body-label', 'aria-describedby': 'editor-body-help',
       },
       handleKeyDown: (_,event)=>shortcuts(editor,event),
+      handlePaste(view,event) {
+        const table=tableFromClipboard(event.clipboardData);
+        if(table) {
+          editor.chain().focus().insertContent([table,{type:'paragraph'}]).run();
+          return true;
+        }
+        const files=photoFiles(event.clipboardData);
+        if(!files.length)return false;
+        void addPhotos(files,view.state.selection.to);
+        return true;
+      },
+      handleDrop(view,event,_slice,moved) {
+        if(moved)return false;
+        const files=photoFiles(event.dataTransfer);
+        if(!files.length)return false;
+        const hit=view.posAtCoords({left:event.clientX,top:event.clientY});
+        void addPhotos(files,hit?.pos ?? view.state.selection.to);
+        return true;
+      },
       handleClickOn(view, pos, node, nodePos, event) {
         if (node.type.name !== 'image' || event.target.tagName !== 'IMG') return false;
         editor.commands.setNodeSelection(nodePos);
@@ -150,6 +187,15 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     },
   });
   mount.classList.add('tiptap-body-editor');
+  for (const b of blocks) {
+    b.onmousedown=e=>e.preventDefault();
+    b.onclick=()=>{
+      const chain=editor.chain().focus();
+      if(b.dataset.block==='heading')chain.toggleHeading({level:2}).run();
+      if(b.dataset.block==='bulletList')chain.toggleBulletList().run();
+      if(b.dataset.block==='orderedList')chain.toggleOrderedList().run();
+    };
+  }
 
   for (const tools of [toolbar,selectionToolbar]) {
     for (const b of tools.querySelectorAll('[data-link],[data-unset]')) b.onmousedown=e=>e.preventDefault();
@@ -223,9 +269,11 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     event.preventDefault();
     photoAlt.blur();
   });
-  photoAlt.addEventListener('change', () => {
-    if (editor.state.selection.node?.type.name === 'image') {
-      editor.commands.updateAttributes('image', { alt: photoAlt.value.trim() });
+  photoAlt.addEventListener('input', () => {
+    const {from,node} = editor.state.selection;
+    if (node?.type.name === 'image') {
+      // Updating an image replaces the node. Keep it selected while the input has focus.
+      editor.chain().updateAttributes('image', {alt:photoAlt.value.trim()}).setNodeSelection(from).run();
     }
   });
   coverButton.addEventListener('click', () => {
@@ -252,10 +300,14 @@ export function setupTiptapBody(form, original, previousHtml, server) {
     position = editor.state.selection.to;
     picker.click();
   });
-  picker.addEventListener('change', async () => {
+  picker.addEventListener('change', () => {
     const files = [...picker.files];
     picker.value = '';
+    void addPhotos(files,position);
+  });
+  async function addPhotos(files,atPosition) {
     if (!files.length || preparing) return;
+    position=atPosition;
     preparing = insert.disabled = true;
     status.textContent = '사진을 확인하고 있습니다.';
     const photos = [];
@@ -269,7 +321,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
           drafts.set(src, { file: prepared });
           photos.push({
             type: 'image',
-            attrs: { src, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 150), alignment: 'inline', width: Math.max(60,Math.round(mount.clientWidth*0.65)) },
+            attrs: { src, alt: '', alignment: 'inline', width: Math.max(60,Math.round(mount.clientWidth*0.65)) },
           });
           const img = new window.Image();
           img.src = src;
@@ -297,7 +349,7 @@ export function setupTiptapBody(form, original, previousHtml, server) {
       position = null;
       preparing = insert.disabled = false;
     }
-  });
+  }
   updateTools(editor);
   mount.after(selectionToolbar);
   followTextSelection(editor, selectionToolbar, mount);
@@ -340,12 +392,12 @@ export function setupTiptapBody(form, original, previousHtml, server) {
   }
 
   return {
-    read, save, editor, drafts,
+    read, save, editor, drafts, isEmpty:()=>editor.isEmpty,
     snapshot:()=>editor.getJSON(),
     preview:()=>renderPostBody(editor.getJSON(),drafts),
     restore(doc){ editor.commands.setContent(doc); },
     insertText(lines){
-      editor.chain().focus().insertContent(lines.map(text=>({
+      editor.chain().focus().insertContentAt(editor.state.doc.content.size,lines.map(text=>({
         type:'paragraph',content:text?[{type:'text',text}]:[],
       }))).run();
     },
