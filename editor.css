@@ -1,6 +1,8 @@
 /* The editing viewport scrolls independently of the formatting controls. */
 .post-editor,.post-editor .preview-form,.post-editor .form-field {min-width:0}
 .post-editor .preview-form {max-width:960px}
+.post-editor .posting-date-error {display:block;color:#a32616;font-size:14px;line-height:1.5;margin-top:6px}
+.post-editor input[aria-invalid="true"] {border:2px solid #a32616;scroll-margin-block:140px}
 .post-editor #editor-body {height:clamp(260px,61dvh,750px);overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding:16px}
 #editor-body .tiptap {min-height:100%;outline:none}
 #editor-body:focus-within {outline:2px solid #da850c}

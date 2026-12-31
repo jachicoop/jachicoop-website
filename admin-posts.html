@@ -110,9 +110,10 @@
             <label><span>태그 <small class="field-required" aria-hidden="true">필수</small></span><input name="topic" type="text" maxlength="30" required></label>
             <label><span><span data-editor-date-label>활동 날짜</span> <small class="field-required" aria-hidden="true">필수</small></span><input name="date" type="date" required></label>
           </div>
-          <label><span>목록에 보일 요약 <small class="field-optional" aria-hidden="true">선택</small></span><input name="summary" type="text" maxlength="140"></label>
+          <label><span>목록에 보일 요약 <small class="field-optional" aria-hidden="true">선택</small></span><input name="summary" type="text" maxlength="140" placeholder="비우면 본문 첫 문단을 사용합니다."></label>
           <div class="form-field">
             <p id="editor-body-label">본문 <small class="field-required" aria-hidden="true">필수</small></p>
+            <p class="field-optional">사진만 넣을 때는 요약이나 사진 설명을 직접 써 주세요. 파일명은 설명으로 쓰지 않습니다.</p>
             <div class="post-text-formatting" data-post-text-formatting>
               <div class="format-controls" role="group" aria-label="본문 서식">
                 <button type="button" data-format="bold" aria-pressed="false"><strong>굵게</strong></button>
@@ -209,7 +210,7 @@
             </div>
           </fieldset>
           <div class="form-actions">
-            <button class="button" type="submit" disabled>저장</button>
+            <button class="button" type="submit" disabled>게시하기</button>
             <a class="button button-outline" data-editor-back href="activity-board.html">게시판으로 돌아가기</a>
             <button class="button button-outline post-delete" type="button" data-editor-delete hidden>글 삭제</button>
           </div>

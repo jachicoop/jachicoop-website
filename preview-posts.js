@@ -2,6 +2,7 @@ import {el,formattedBody,setupBodyEditor} from './modules/legacy-body.js';
 import { href as detailHref, ordered, boards, todayInKorea, statusOf, pinned, published } from './modules/posts.js';
 import { boardView } from './modules/board.js?v=1222b';
 import { renderPostBody } from './post-body.mjs';
+import { manualSummary, postText, recruitmentDateError } from './modules/post-fields.js';
 import catalog from './modules/catalog.js';
 'use strict';
 
@@ -124,7 +125,7 @@ import catalog from './modules/catalog.js';
 
   const newest = document.querySelector('[data-home-newest]');
 
-  // Recent posts follow publication time across boards. The archive still uses activity dates.
+  // Rank all eligible posts before limiting the list so other events can fill spare slots.
   function showHome(entries) {
     const ready = server.contentStatus === 'ready';
     const loading = server.contentStatus === 'loading';
@@ -232,8 +233,8 @@ import catalog from './modules/catalog.js';
     meta.replaceChildren(el('span'), ` ${post.topic} · ${dateLabel(post.date)}`);
     meta.hidden = false;
     const summary = page.querySelector('[data-entry-summary]');
-    summary.textContent = post.summary;
-    summary.hidden = !post.summary;
+    summary.textContent = manualSummary(post);
+    summary.hidden = !summary.textContent;
     const body = page.querySelector('[data-entry-body]');
     const nav = page.querySelector('[data-post-nav]');
     nav.querySelector('[data-post-back]').href = board.href;
@@ -281,12 +282,12 @@ import catalog from './modules/catalog.js';
     }
     const rendered = renderPostBody(post.bodyDocument);
     const rich = !rendered && typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml);
-    if (rendered || rich?.textContent?.trim()) {
+    if (rendered || rich?.textContent?.trim() || (post.photoOnly && rich?.querySelector('img'))) {
       const container = el('div', 'rich-body');
       if (rendered) container.innerHTML = rendered;
       else container.append(rich);
       body.append(container);
-    } else {
+    } else if (!post.photoOnly) {
       for (const paragraph of post.paragraphs) body.append(el('p', '', paragraph));
     }
     drawAttachments(body, attachmentsFor(post));
@@ -338,13 +339,15 @@ import catalog from './modules/catalog.js';
     }
     bodyEditor ??= setupBodyEditor(form, original, server);
     if (Object.hasOwn(boards, requested)) field.kind.value = requested;
-    field.date.value = todayInKorea();
+    field.date.value = field.kind.value === 'recruitment' ? '' : todayInKorea();
     if (original) {
+      submit.textContent = '수정 내용 게시';
       document.querySelector('[data-editor-title]').textContent = '게시글 수정';
       document.title = '게시글 수정 | 길잡이';
       field.kind.value = original.kind;
       field.kind.disabled = true;
-      for (const key of ['title', 'topic', 'date', 'summary']) field[key].value = original[key] || '';
+      for (const key of ['title', 'topic', 'date']) field[key].value = original[key] || '';
+      field.summary.value = manualSummary(original);
       field.attachmentLinks.value = attachmentsFor(original).map(({ url }) => url).join('\n');
       if (original.recruitment) {
         for (const key of ['place', 'audience', 'deadline', 'eventTime', 'applicationUrl']) {
@@ -366,8 +369,43 @@ import catalog from './modules/catalog.js';
     field.opens.value = original?.recruitment?.opens || '';
     field.closed.checked = Boolean(original?.recruitment?.closed);
 
+    let currentKind = field.kind.value;
+    const dates = new Map();
+    const dateFields = [field.date, field.opens, field.deadline];
+    function clearDateError() {
+      for (const input of dateFields) {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }
+      form.querySelector('#posting-date-error')?.remove();
+    }
+    function markDateError(input, reason) {
+      clearDateError();
+      const note = el('small', 'posting-date-error', reason);
+      note.id = 'posting-date-error';
+      note.setAttribute('role', 'alert');
+      input.after(note);
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', note.id);
+      input.focus({preventScroll:true});
+      input.scrollIntoView({block:'center'});
+    }
+    for (const input of dateFields) {
+      input.addEventListener('input', clearDateError);
+      input.addEventListener('invalid', event => {
+        if (currentKind !== 'recruitment') return;
+        // Native tooltips cover the inline explanation on narrow screens.
+        event.preventDefault();
+        if (form.querySelector('input:invalid, select:invalid, textarea:invalid') !== input) return;
+        if (input.validity.badInput) markDateError(input, '연도, 월, 일을 모두 입력해 주세요.');
+        else if (input.validity.valueMissing) markDateError(input,
+          input === field.date ? '행사 날짜를 입력해 주세요.' : '신청 마감일을 입력해 주세요.');
+      });
+    }
     function updateFields() {
+      clearDateError();
       const kind = field.kind.value;
+      currentKind = kind;
       const board = boards[kind];
       for (const section of form.querySelectorAll('[data-editor-kind]')) {
         const visible = section.dataset.editorKind === kind;
@@ -384,7 +422,12 @@ import catalog from './modules/catalog.js';
       status.focus();
     }
 
-    field.kind.addEventListener('change', updateFields);
+    // Draft restoration calls updateFields directly and retains the saved date.
+    field.kind.addEventListener('change', () => {
+      dates.set(currentKind, field.date.value);
+      field.date.value = dates.get(field.kind.value) ?? (field.kind.value === 'recruitment' ? '' : todayInKorea());
+      updateFields();
+    });
     saveDialog.addEventListener('cancel', (event) => event.preventDefault());
     updateFields();
     const { setupWorkspace } = await import('./modules/workspace.js');
@@ -415,6 +458,14 @@ import catalog from './modules/catalog.js';
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!isAdmin() || submit.disabled) return;
+      if (field.kind.value === 'recruitment') {
+        const issue = recruitmentDateError({date:field.date.value, opens:field.opens.value, deadline:field.deadline.value});
+        if (issue) {
+          const [name, reason] = issue;
+          markDateError(field[name], reason);
+          return;
+        }
+      }
       if (!workspace.canSave()) return;
       const values = new FormData(form);
       const text = (name) => String(values.get(name) ?? '').trim();
@@ -433,17 +484,15 @@ import catalog from './modules/catalog.js';
         const title = text('title');
         const topic = text('topic');
         const body = bodyEditor.read();
-        const { paragraphs } = body;
-        if (!Object.hasOwn(boards, kind) || !title || !topic || !paragraphs.length) {
-          throw new Error('게시판, 제목, 태그, 본문을 확인해 주세요.');
+        if (!Object.hasOwn(boards, kind) || !title || !topic) {
+          throw new Error('게시판, 제목, 태그를 확인해 주세요.');
         }
-        const first = paragraphs[0].replace(/\s+/g, ' ');
-        const summary = text('summary') || (first.length > 135 ? `${first.slice(0, 134)}…` : first);
         const id = original?.id || newId('local');
         const post = {
           ...original,
           id, kind, title, shortTitle: title, date: text('date'), publishedAt: original?.publishedAt || new Date().toISOString(), topic,
-          summary, paragraphs, pinned: field.pinned.checked, pinEnd: text("pinEnd"), feature: field.feature.checked,
+          ...postText(body, text('summary'), bodyEditor.drafts, original),
+          pinned: field.pinned.checked, pinEnd: text("pinEnd"), feature: field.feature.checked,
         };
         if (kind === 'recruitment') {
           post.recruitment = {
@@ -452,7 +501,6 @@ import catalog from './modules/catalog.js';
             applicationUrl: checkedLink('applicationUrl', '신청 링크'),
             opens: text('opens'), closed: field.closed.checked,
           };
-          if (text('opens') > text('deadline') || text('deadline') > post.date) throw Error('모집 시작일, 마감일, 행사일 순서를 확인해 주세요.');
           if (!post.recruitment.place || !post.recruitment.audience) throw new Error('장소와 대상을 확인해 주세요.');
         } else if (kind === 'publication') {
           post.publication = {
@@ -473,6 +521,7 @@ import catalog from './modules/catalog.js';
         });
         post.attachments = [...new Set(urls)].map((url, index) => ({ url, name: existingNames.get(url) ?? `첨부파일 ${index + 1}` }));
         if (!isAdmin()) return;
+        if (!original && !window.confirm(`‘${title}’ 글을 ${boards[kind].title} 게시판에 바로 공개할까요?\n\n공개하지 않고 보관하려면 취소한 뒤 임시저장을 눌러 주세요.`)) return;
         const reportProgress = (message) => { savePhase.textContent = message; };
         saveTitle.textContent = original ? '게시글 수정 중입니다' : '게시글 등록 중입니다';
         reportProgress('본문을 저장하고 있습니다.');

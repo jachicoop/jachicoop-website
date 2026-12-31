@@ -4,6 +4,8 @@ const adminServer = window.jachicoopServer;
 const adminLogin = document.querySelector('[data-admin-login]');
 const loginSubmit = adminLogin?.querySelector('button[type="submit"]');
 const adminLogouts = document.querySelectorAll('[data-admin-logout]');
+const adminLink = document.querySelector('footer a[href="admin-posts.html"][data-admin-signed-out]');
+adminLink?.removeAttribute('data-admin-signed-out');
 const adminStatus = document.querySelector('[data-admin-login-status]');
 let authPending = false;
 
@@ -13,6 +15,7 @@ function isAdminMode() {
 
 function syncAdminControls() {
   const active = isAdminMode();
+  if (adminLink) adminLink.textContent = active ? '게시글 관리' : '관리자 로그인';
   for (const control of document.querySelectorAll('[data-admin-only]')) control.hidden = !active;
   for (const view of document.querySelectorAll('[data-admin-signed-out]')) view.hidden = active;
   if (loginSubmit) loginSubmit.disabled = authPending || !adminServer?.session.available;

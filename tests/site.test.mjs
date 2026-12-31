@@ -6,8 +6,17 @@ import catalog from '../modules/catalog.js';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
-const pages = readdirSync(root).filter(path => path.endsWith('.html'));
+const verification = new Set(['google9860b71c0823430f.html','naverff3ce995c3d3ac164419d2f477691137.html']);
+const pages = readdirSync(root).filter(path => path.endsWith('.html') && !verification.has(path));
 const site = 'https://www.jachicoop.com/';
+test('하단 정책 링크는 이용약관을 정확히 가리키고 현재 페이지만 표시한다',()=>{
+  for(const page of ['privacy.html','terms.html','charter.html']){
+    const nav=read(page).match(/<nav aria-label="하단 정책 안내">(.+?)<\/nav>/)[1];
+    assert.match(nav,/<a href="terms.html"(?: aria-current="page")?>이용약관<\/a>/);
+    const current=[...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(m=>m[1]);
+    assert.deepEqual(current,page==='charter.html'?[]:[page]);
+  }
+});
 const locations = [...read('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]);
 const canonical = html => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
 
