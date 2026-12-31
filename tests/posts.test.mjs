@@ -7,17 +7,28 @@ import {manualSummary, postText, recruitmentDateError} from '../modules/post-fie
 
 const post={id:'local-1',kind:'activity',topic:'교육',date:'2026-05-23',publishedAt:'2026-11-25',title:'공약 포럼',paragraphs:['청소년 활동']};
 const second={...post,id:'local-2',date:'2026-10-01',publishedAt:'2026-10-03'};
-test('홈 통합 최신 글과 행사 칸은 모집 중인 행사만 남기고 게시판은 전체를 유지한다',()=>{
+test('홈에서 모집 중인 행사, 일반 글, 그 밖의 행사 순으로 네 칸을 채운다',()=>{
   const day='2026-05-23';
-  const open={...post,kind:'recruitment',recruitment:{opens:day,deadline:day}};
-  const events=[open,{...open,date:'2026-05-22'},{...open,recruitment:{closed:true}},
-    {...open,recruitment:{deadline:'2026-05-22'}},
-    {...open,date:'2026-05-30',recruitment:{opens:'2026-05-25',deadline:'2026-05-26'}},
-    {...open,feature:false}];
-  const notice={...post,kind:'notice',date:'2025-01-01',publishedAt:'2026-01-01'};
-  assert.deepEqual(ordered([...events,notice],null,true,day),[open,notice]);
-  assert.deepEqual(ordered(events,'recruitment',true,day),[open]);
-  assert.equal(ordered(events,'recruitment',false,day).length,events.length);
+  const open={...post,kind:'recruitment',publishedAt:'2026-05-01',recruitment:{opens:day,deadline:day}};
+  const notice={...post,id:'notice',kind:'notice',publishedAt:'2026-05-10'};
+  const ended={...open,id:'ended',date:'2026-05-22',publishedAt:'2026-05-22'};
+  const closed={...open,id:'closed',recruitment:{closed:true},publishedAt:'2026-05-21'};
+  const later={...open,id:'later',date:'2026-05-30',recruitment:{opens:'2026-05-25'},publishedAt:'2026-05-20'};
+  const hidden={...open,id:'hidden',feature:false,publishedAt:day};
+  const list=[later,hidden,ended,notice,closed,open];
+  assert.deepEqual(ordered(list,null,true,day).slice(0,4),[open,notice,ended,closed]);
+  assert.deepEqual(ordered(list,'recruitment',true,day),[open,ended,closed,later]);
+  assert.equal(ordered(list,'recruitment',false,day)[0],later);
+});
+test('모집 중인 행사가 없어도 네 칸을 쓰고 메인에서 숨긴 글은 빈칸에 넣지 않는다',()=>{
+  const day='2026-05-23';
+  const events=[1,2,3,4].map(i=>({...post,kind:'recruitment',id:'event-'+i,
+    date:'2026-05-10',publishedAt:'2026-05-0'+i}));
+  const hidden={...events[0],id:'hidden',feature:false};
+  assert.deepEqual(ordered([...events,hidden],null,true,day),[...events].reverse());
+  assert.deepEqual(ordered([hidden,events[0]],null,true,day),[events[0]]);
+  const newer={...post,id:'newer',kind:'notice',publishedAt:'2026-05-12'};
+  assert.deepEqual(ordered([...events,newer],null,true,day).slice(0,4),[newer,events[3],events[2],events[1]]);
 });
 test('행사 날짜 누락과 잘못된 순서를 해당 칸에 알리고 같은 날을 허용한다',()=>{
   const day='2026-05-23', next='2026-05-24';

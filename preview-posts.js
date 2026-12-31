@@ -125,7 +125,7 @@ import catalog from './modules/catalog.js';
 
   const newest = document.querySelector('[data-home-newest]');
 
-  // Recent posts follow publication time across boards. The archive still uses activity dates.
+  // Rank all eligible posts before limiting the list so other events can fill spare slots.
   function showHome(entries) {
     const ready = server.contentStatus === 'ready';
     const loading = server.contentStatus === 'loading';
