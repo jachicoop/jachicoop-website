@@ -72,12 +72,12 @@ export function safeLink(value) {
 
 export function imagesOf(doc) {
   const result = [];
-  for (const paragraph of doc?.content || []) {
-    for (const node of paragraph.content || []) {
-      if (node.type === 'image') result.push(node.attrs);
-      if (node.type === 'collage') result.push(...node.attrs.photos);
-    }
+  function visit(node) {
+    if (node?.type === 'image' && node.attrs) result.push(node.attrs);
+    if (node?.type === 'collage' && Array.isArray(node.attrs?.photos)) result.push(...node.attrs.photos);
+    if (Array.isArray(node?.content)) node.content.forEach(visit);
   }
+  visit(doc);
   return result;
 }
 
@@ -113,10 +113,31 @@ function render(node, depth = 0, local) {
   switch (node.type) {
     case 'doc':
       return content();
+    case 'bulletList': return '<ul>'+content()+'</ul>';
+    case 'orderedList': {
+      const start = node.attrs?.start;
+      const attr = Number.isSafeInteger(start) && start !== 1 ? ' start="'+start+'"' : '';
+      return '<ol'+attr+'>'+content()+'</ol>';
+    }
+    case 'listItem': return '<li>'+content()+'</li>';
+    case 'table': return '<div class="post-table"><table><tbody>'+content()+'</tbody></table></div>';
+    case 'tableRow': return '<tr>'+content()+'</tr>';
+    case 'tableHeader':
+    case 'tableCell': {
+      const tag=node.type==='tableHeader'?'th':'td';
+      let attrs='';
+      for(const key of ['colspan','rowspan']){
+        const value=node.attrs?.[key];
+        if(Number.isInteger(value) && value>1 && value<=1000)attrs+=' '+key+'="'+value+'"';
+      }
+      return '<'+tag+attrs+'>'+content()+'</'+tag+'>';
+    }
+    case 'heading':
     case 'paragraph': {
       const alignment = node.attrs?.textAlign;
       const style = textAlignments.has(alignment) ? ` style="text-align: ${alignment}"` : '';
-      return `<p${style}>${content() || '<br>'}</p>`;
+      const tag = node.type==='heading' ? 'h2' : 'p';
+      return `<${tag}${style}>${content() || '<br>'}</${tag}>`;
     }
     case 'hardBreak':
       return '<br>';

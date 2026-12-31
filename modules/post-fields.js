@@ -10,7 +10,7 @@ export function recruitmentDateError({date, opens, deadline}) {
 function filenameLabel(photo, drafts, previous) {
   const alt = photo.alt?.trim() || '';
   const name = drafts.get(photo.src)?.file?.name;
-  // Both editors prefill a filename. This does not count as a written description.
+  // Older drafts prefilled a filename. It does not count as a written description.
   if (!name) return previous.get(photo.src) === alt;
   return [name, name.replace(/\.[^.]+$/, '')].some(s => s.slice(0,150).trim() === alt);
 }

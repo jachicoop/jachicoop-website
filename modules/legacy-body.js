@@ -1,5 +1,6 @@
 // Older posts may only have bodyHtml. Never inject that markup without the allowlist.
-import {photoUrl as bodyPhotoUrl, safeLink} from '../post-body.mjs';
+import {photoUrl as bodyPhotoUrl, safeLink, renderPostBody} from '../post-body.mjs';
+import {tableFromClipboard, photoFiles} from './paste.js';
 import {iconButtons} from './toolbar.js';
 export function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -9,6 +10,7 @@ export function el(tag, className, text) {
 }
 
 const bodyTags = new Map([['P', 'p'], ['DIV', 'div'], ['BR', 'br'], ['B', 'strong'], ['STRONG', 'strong'], ['U', 'u'], ['EM', 'em'], ['S', 's'],['I','em'],['STRIKE','s'],['A','a']]);
+for(const tag of ['h2','ul','ol','li','table','tbody','thead','tr','th','td'])bodyTags.set(tag.toUpperCase(),tag);
 const bodyFonts = new Set([
   'Pretendard Variable', 'MaruBuri', 'Gowun Dodum', 'Jua', 'sans-serif', 'serif', 'monospace',
 ]);
@@ -64,6 +66,11 @@ export function formattedBody(markup, drafts) {
       }
       if (tag==='a' && !safeLink(node.getAttribute('href'))) { copy(parent,node.childNodes); continue; }
       const safe = el(tag || 'span');
+      if(tag==='div' && node.classList.contains('post-table'))safe.className='post-table';
+      if(tag==='td'||tag==='th'){
+        if(node.colSpan>1)safe.colSpan=node.colSpan;
+        if(node.rowSpan>1)safe.rowSpan=node.rowSpan;
+      }
       if (tag==='a') {
         safe.href=safeLink(node.getAttribute('href'));
         safe.target='_blank';
@@ -140,7 +147,14 @@ export function setupBodyEditor(form,original,server) {
       placeCaret(caret);
       photoStatus.textContent = '본문에서 사진을 뺐습니다.';
     });
-    wrapper.append(remove);
+    const alt=el('input');
+    alt.type='text';
+    alt.maxLength=150;
+    alt.placeholder='사진 속 장면을 설명해 주세요';
+    alt.setAttribute('aria-label','사진 설명');
+    alt.value=photo.alt;
+    alt.oninput=()=>{photo.alt=alt.value;};
+    wrapper.append(alt,remove);
     return wrapper;
   }
 
@@ -169,6 +183,13 @@ export function setupBodyEditor(form,original,server) {
   }
 
   iconButtons(form);
+  for(const b of form.querySelectorAll('[data-block]')) {
+    b.onmousedown=e=>e.preventDefault();
+    b.onclick=()=>{
+      if(b.dataset.block==='heading')format('formatBlock',document.queryCommandValue('formatBlock')==='h2'?'p':'h2');
+      else format(b.dataset.block==='bulletList'?'insertUnorderedList':'insertOrderedList');
+    };
+  }
   form.querySelector('[data-link]').onclick=()=>{
     const url=prompt('연결할 주소를 입력하세요. 비우면 링크가 해제됩니다.');
     if(url===null)return;
@@ -190,10 +211,27 @@ export function setupBodyEditor(form,original,server) {
     if (!font.value || bodyFonts.has(font.value)) format('fontName', font.value || 'Noto Sans KR');
   });
   editor.addEventListener('paste', (event) => {
+    if(event.target.closest('input'))return;
     event.preventDefault();
+    const table=tableFromClipboard(event.clipboardData);
+    if(table){
+      document.execCommand('insertHTML',false,renderPostBody({type:'doc',content:[table,{type:'paragraph'}]}));
+      return;
+    }
+    const files=photoFiles(event.clipboardData);
+    if(files.length){
+      rememberSelection();
+      void addPhotos(files,range?.cloneRange());
+      return;
+    }
     document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
   });
-  editor.addEventListener('drop', (event) => event.preventDefault());
+  editor.addEventListener('dragover',event=>event.preventDefault());
+  editor.addEventListener('drop', event=>{
+    event.preventDefault();
+    const caret=document.caretRangeFromPoint?.(event.clientX,event.clientY);
+    void addPhotos(photoFiles(event.dataTransfer),caret);
+  });
 
   insertPhotos.addEventListener('mousedown', (event) => event.preventDefault());
   insertPhotos.addEventListener('click', () => {
@@ -201,9 +239,12 @@ export function setupBodyEditor(form,original,server) {
     photoRange = range?.cloneRange();
     picker.click();
   });
-  picker.addEventListener('change', async () => {
+  picker.addEventListener('change', () => {
     const files = [...picker.files];
     picker.value = '';
+    void addPhotos(files,photoRange);
+  });
+  async function addPhotos(files,at) {
     if (!files.length || preparing) return;
     preparing = insertPhotos.disabled = true;
     photoStatus.textContent = '사진을 확인하고 있습니다.';
@@ -217,7 +258,7 @@ export function setupBodyEditor(form,original,server) {
           const prepared = await window.jachicoopImages.preparePhoto(file, preview);
           const photo = el('img', 'body-photo');
           photo.src = preview;
-          photo.alt = file.name.replace(/\.[^.]+$/, '').slice(0, 150);
+          photo.alt = '';
           const wrapper = editablePhoto(photo);
           wrapper.prepend(photo);
           drafts.set(preview, { file: prepared });
@@ -229,8 +270,8 @@ export function setupBodyEditor(form,original,server) {
         }
       }
       if (added) {
-        const target = photoRange ?? document.createRange();
-        if (!photoRange || !editor.contains(target.commonAncestorContainer)) target.selectNodeContents(editor);
+        const target = at ?? document.createRange();
+        if (!at || !editor.contains(target.commonAncestorContainer)) target.selectNodeContents(editor);
         target.collapse(false);
         const last = inserted.lastChild;
         target.insertNode(inserted);
@@ -246,7 +287,7 @@ export function setupBodyEditor(form,original,server) {
     } finally {
       preparing = insertPhotos.disabled = false;
     }
-  });
+  }
 
   function read() {
     if (preparing) throw new Error('사진 확인이 끝난 뒤 저장해 주세요.');
@@ -269,7 +310,7 @@ export function setupBodyEditor(form,original,server) {
         photos.push({ image: node, beforeParagraph: paragraphs.length });
         return;
       }
-      const separatesText = ['P', 'DIV', 'BR'].includes(node.tagName);
+      const separatesText = ['P', 'DIV', 'BR', 'H2', 'LI', 'TH', 'TD'].includes(node.tagName);
       if (separatesText) finishParagraph();
       for (const child of node.childNodes) collect(child);
       if (separatesText) finishParagraph();
@@ -312,7 +353,7 @@ export function setupBodyEditor(form,original,server) {
   }
 
   return {
-    read, save, drafts,
+    read, save, drafts, isEmpty:()=>!editor.textContent.trim()&&!editor.querySelector('img,table'),
     snapshot:()=>({type:'legacy',html:editor.innerHTML}),
     preview:()=>read().clean.innerHTML,
     restore(doc) { loadBody(formattedBody(doc.html, drafts)); },

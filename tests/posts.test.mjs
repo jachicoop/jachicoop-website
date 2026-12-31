@@ -145,6 +145,20 @@ function wrap(v){
   return {stringValue:v};
 }
 const request=path=>GET(new Request('https://www.jachicoop.com/'+path));
+test('게시판을 옮긴 뒤에도 최초 응답의 주소, 표, 목록, 첨부 이름과 새 게시판 링크를 유지한다',async t=>{
+  const value={...post,kind:'notice',attachments:[{url:'https://example.test/a',name:'안내서'}],
+    bodyDocument:{type:'doc',content:[
+      {type:'heading',content:[{type:'text',text:'예시 제목'}]},
+      {type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'항목'}]}]}]},
+      {type:'table',content:[{type:'tableRow',content:[{type:'tableCell',content:[{type:'paragraph',content:[{type:'text',text:'내용'}]}]}]}]}
+    ]}};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({fields:{data:wrap(value)}}));
+  const html=await (await request('entry.html?id=local-1')).text();
+  assert.ok(html.includes('rel="canonical" href="https://www.jachicoop.com/entry.html?id=local-1"'));
+  assert.ok(html.includes('href="notices.html" data-entry-board>공지사항'));
+  assert.ok(html.includes(renderPostBody(value.bodyDocument)));
+  assert.ok(html.includes('>안내서</a>'));
+});
 test('서버 글 화면은 자동 요약과 사진용 문단을 중복 표시하지 않는다',async t=>{
   const value={...post,...postText({paragraphs:['본문 첫 줄']},'')};
   t.mock.method(globalThis,'fetch',async()=>Response.json({fields:{data:wrap(value)}}));

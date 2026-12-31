@@ -3,6 +3,7 @@ import { href as detailHref, ordered, boards, todayInKorea, statusOf, pinned, pu
 import { boardView } from './modules/board.js?v=1222b';
 import { renderPostBody } from './post-body.mjs';
 import { manualSummary, postText, recruitmentDateError } from './modules/post-fields.js';
+import { setupAttachments, readAttachments } from './modules/attachments.js';
 import catalog from './modules/catalog.js';
 'use strict';
 
@@ -247,6 +248,11 @@ import catalog from './modules/catalog.js';
       nav.append(edit);
     }
     body.replaceChildren();
+    drawContent(body,post);
+  }
+
+  function drawContent(body,post,previewHtml) {
+    const board = boards[post.kind];
     const image = safeImage(post.image);
     if (image && post.coverFromBody !== true) {
       const figure = el('figure', 'post-photo');
@@ -280,7 +286,7 @@ import catalog from './modules/catalog.js';
         if (download) download.download = '';
       }
     }
-    const rendered = renderPostBody(post.bodyDocument);
+    const rendered = previewHtml ?? renderPostBody(post.bodyDocument);
     const rich = !rendered && typeof post.bodyHtml === 'string' && formattedBody(post.bodyHtml);
     if (rendered || rich?.textContent?.trim() || (post.photoOnly && rich?.querySelector('img'))) {
       const container = el('div', 'rich-body');
@@ -345,10 +351,8 @@ import catalog from './modules/catalog.js';
       document.querySelector('[data-editor-title]').textContent = '게시글 수정';
       document.title = '게시글 수정 | 길잡이';
       field.kind.value = original.kind;
-      field.kind.disabled = true;
       for (const key of ['title', 'topic', 'date']) field[key].value = original[key] || '';
       field.summary.value = manualSummary(original);
-      field.attachmentLinks.value = attachmentsFor(original).map(({ url }) => url).join('\n');
       if (original.recruitment) {
         for (const key of ['place', 'audience', 'deadline', 'eventTime', 'applicationUrl']) {
           field[key].value = original.recruitment[key] || '';
@@ -369,8 +373,30 @@ import catalog from './modules/catalog.js';
     field.opens.value = original?.recruitment?.opens || '';
     field.closed.checked = Boolean(original?.recruitment?.closed);
 
+    const restoreAttachments = setupAttachments(form,attachmentsFor(original || {}));
     let currentKind = field.kind.value;
-    const dates = new Map();
+    const dates = new Map(Object.entries(original?.boardDates || {}));
+    if (original) dates.set(original.kind, original.date);
+    const moveNote = form.querySelector('[data-move-note]');
+    function updateTopics() {
+      const counts = new Map();
+      for (const post of published(readPostEntries())) {
+        const tag = typeof post.topic==='string' ? post.topic.trim() : '';
+        if (post.kind===field.kind.value && tag && tag.length<=30) counts.set(tag,(counts.get(tag)||0)+1);
+      }
+      const sorted = [...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||a.localeCompare(b,'ko'));
+      form.querySelector('#board-topics').replaceChildren(...sorted.map(t=>new Option(t,t)));
+      form.querySelector('[data-topic-hints]').replaceChildren(...sorted.slice(0,4).map(tag=>{
+        const choice=el('button','',tag);
+        choice.type='button';
+        choice.onclick=()=>{
+          field.topic.value=tag;
+          field.topic.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        return choice;
+      }));
+    }
+    window.addEventListener('jachicoop-content',updateTopics);
     const dateFields = [field.date, field.opens, field.deadline];
     function clearDateError() {
       for (const input of dateFields) {
@@ -402,11 +428,16 @@ import catalog from './modules/catalog.js';
           input === field.date ? '행사 날짜를 입력해 주세요.' : '신청 마감일을 입력해 주세요.');
       });
     }
-    function updateFields() {
+    function updateFields(restored) {
       clearDateError();
+      if (restored) restoreAttachments(!Object.hasOwn(restored,'attachmentNames'));
       const kind = field.kind.value;
       currentKind = kind;
       const board = boards[kind];
+      updateTopics();
+      const moving = original && original.kind !== kind;
+      moveNote.hidden = !moving;
+      moveNote.textContent = moving ? `수정 내용을 게시하면 ‘${boards[original.kind].title}’에서 ‘${board.title}’으로 옮겨집니다. 글 주소는 그대로입니다. 날짜와 태그를 확인해 주세요.` : '';
       for (const section of form.querySelectorAll('[data-editor-kind]')) {
         const visible = section.dataset.editorKind === kind;
         section.hidden = !visible;
@@ -425,13 +456,13 @@ import catalog from './modules/catalog.js';
     // Draft restoration calls updateFields directly and retains the saved date.
     field.kind.addEventListener('change', () => {
       dates.set(currentKind, field.date.value);
-      field.date.value = dates.get(field.kind.value) ?? (field.kind.value === 'recruitment' ? '' : todayInKorea());
+      field.date.value = dates.get(field.kind.value) ?? (field.kind.value === 'recruitment' ? '' : original?.date || todayInKorea());
       updateFields();
     });
     saveDialog.addEventListener('cancel', (event) => event.preventDefault());
     updateFields();
     const { setupWorkspace } = await import('./modules/workspace.js');
-    const workspace = await setupWorkspace(form,bodyEditor,server,original,updateFields);
+    const workspace = await setupWorkspace(form,bodyEditor,server,original,updateFields,drawContent);
     submit.disabled = false;
     if (original) deleteButton.hidden = false;
     deleteButton.addEventListener('click', () => {
@@ -480,7 +511,7 @@ import catalog from './modules/catalog.js';
       status.hidden = true;
       let saveError;
       try {
-        const kind = original?.kind || text('kind');
+        const kind = text('kind');
         const title = text('title');
         const topic = text('topic');
         const body = bodyEditor.read();
@@ -512,15 +543,12 @@ import catalog from './modules/catalog.js';
           if (!post.publication.publisher) throw new Error('발행처를 확인해 주세요.');
         }
 
-        const existingNames = new Map(attachmentsFor(original).map(({ url, name }) => [url, name]));
-        const links = text('attachmentLinks').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        const urls = links.map((link) => {
-          const url = httpsUrl(link);
-          if (!url) throw new Error('첨부파일 주소는 한 줄에 하나씩 HTTPS 주소로 넣어 주세요.');
-          return url;
-        });
-        post.attachments = [...new Set(urls)].map((url, index) => ({ url, name: existingNames.get(url) ?? `첨부파일 ${index + 1}` }));
+        post.attachments = readAttachments(form);
         if (!isAdmin()) return;
+        if (original && kind !== original.kind) {
+          if (!window.confirm(`‘${title}’ 글을 ‘${boards[original.kind].title}’에서 ‘${boards[kind].title}’으로 옮기고 수정 내용을 공개할까요?\n\n글 주소는 유지됩니다. 이전 게시판의 전용 정보는 보관되지만 새 게시판 화면에는 나오지 않습니다.`)) return;
+          post.boardDates = {...original.boardDates,[original.kind]:original.date,[kind]:post.date};
+        }
         if (!original && !window.confirm(`‘${title}’ 글을 ${boards[kind].title} 게시판에 바로 공개할까요?\n\n공개하지 않고 보관하려면 취소한 뒤 임시저장을 눌러 주세요.`)) return;
         const reportProgress = (message) => { savePhase.textContent = message; };
         saveTitle.textContent = original ? '게시글 수정 중입니다' : '게시글 등록 중입니다';

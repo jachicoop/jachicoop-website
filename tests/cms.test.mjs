@@ -48,6 +48,20 @@ test('계정 임시 사진을 분할 보관하고, 등록 성공 시만 삭제',
   await save(null);
   assert.equal(data.size,1);
 });
+test('게시판 이동은 같은 글 한 건을 갱신하고 다른 사람이 먼저 저장한 변경은 덮어쓰지 않는다',async()=>{
+  const {data,sdk}=fake();
+  const {request}=await connectFirestore({},sdk);
+  const old={id:'local-12',kind:'recruitment',recruitment:{place:'연습실'},title:'기존 제목'};
+  const write=(post,expected)=>request('/api/post',{method:'POST',body:{post,expected}});
+  await write(old,null);
+  const key='/cmsPosts/'+old.id;
+  const expected=data.get(key).revision;
+  const moved={...old,kind:'notice'};
+  await write(moved,expected);
+  await assert.rejects(write({...old,title:'충돌'},expected),/다른 곳/);
+  assert.equal(data.size,1);
+  assert.deepEqual(data.get(key).data,moved);
+});
 test('휴지통 복구, 만료 처리 후 삭제 표시 유지',async()=>{
   const {data,sdk}=fake();
   const {request}=await connectFirestore({},sdk);

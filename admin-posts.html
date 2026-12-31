@@ -105,15 +105,37 @@
               <option value="notice">공지사항</option>
             </select>
           </label>
+          <p class="form-status" data-move-note hidden role="status"></p>
           <label><span>제목 <small class="field-required" aria-hidden="true">필수</small></span><input name="title" type="text" maxlength="100" required></label>
           <div class="form-pair">
-            <label><span>태그 <small class="field-required" aria-hidden="true">필수</small></span><input name="topic" type="text" maxlength="30" required></label>
+            <div class="topic-field">
+              <label><span>태그 <small class="field-required" aria-hidden="true">필수</small></span><input name="topic" type="text" list="board-topics" placeholder="직접 입력하거나 목록에서 선택" maxlength="30" required autocomplete="off"></label>
+              <datalist id="board-topics"></datalist>
+              <div data-topic-hints aria-label="이 게시판에서 자주 쓰는 태그" role="group"></div>
+            </div>
             <label><span><span data-editor-date-label>활동 날짜</span> <small class="field-required" aria-hidden="true">필수</small></span><input name="date" type="date" required></label>
           </div>
+          <fieldset data-editor-kind="recruitment" hidden disabled>
+            <legend>모집 정보</legend><label>모집 시작일(선택)<input type="date" name="opens"></label><label class="early"><input type="checkbox" name="closed"> 조기 마감</label>
+            <label><span>행사 시간 <small class="field-optional" aria-hidden="true">선택</small></span><input name="eventTime" type="text" maxlength="80"></label>
+            <div class="form-pair">
+              <label><span>장소 <small class="field-required" aria-hidden="true">필수</small></span><input name="place" type="text" maxlength="100" required></label>
+              <label><span>대상 <small class="field-required" aria-hidden="true">필수</small></span><input name="audience" type="text" maxlength="120" required></label>
+            </div>
+            <div class="form-pair">
+              <label><span>신청 마감일 <small class="field-required" aria-hidden="true">필수</small></span><input name="deadline" type="date" required></label>
+              <label><span>신청 링크 <small class="field-optional" aria-hidden="true">선택</small></span><input name="applicationUrl" type="url" maxlength="1000" inputmode="url"></label>
+            </div>
+          </fieldset>
           <label><span>목록에 보일 요약 <small class="field-optional" aria-hidden="true">선택</small></span><input name="summary" type="text" maxlength="140" placeholder="비우면 본문 첫 문단을 사용합니다."></label>
           <div class="form-field">
             <p id="editor-body-label">본문 <small class="field-required" aria-hidden="true">필수</small></p>
-            <p class="field-optional">사진만 넣을 때는 요약이나 사진 설명을 직접 써 주세요. 파일명은 설명으로 쓰지 않습니다.</p>
+            <p class="field-optional">사진은 본문에 끌어 놓거나 붙여 넣을 수 있습니다. 사진만 넣을 때는 요약이나 사진 설명을 직접 써 주세요.</p>
+            <div class="format-controls block-tools" role="group" aria-label="문단 서식">
+              <button type="button" data-block="heading" aria-pressed="false">소제목</button>
+              <button type="button" data-block="bulletList" aria-pressed="false">• 글머리 기호</button>
+              <button type="button" data-block="orderedList" aria-pressed="false">1. 번호 목록</button>
+            </div>
             <div class="post-text-formatting" data-post-text-formatting>
               <div class="format-controls" role="group" aria-label="본문 서식">
                 <button type="button" data-format="bold" aria-pressed="false"><strong>굵게</strong></button>
@@ -168,35 +190,25 @@
               <label for="editor-photo-width">너비(px)</label>
               <input type="number" id="editor-photo-width" data-photo-width min="20" max="4096" placeholder="원본">
               <label for="editor-photo-alt">사진 설명</label>
-              <input type="text" id="editor-photo-alt" data-photo-alt maxlength="150">
+              <input type="text" id="editor-photo-alt" data-photo-alt maxlength="150" placeholder="사진 속 장면을 설명해 주세요">
               <button type="button" data-set-cover-photo aria-pressed="false">대표 이미지로 지정</button>
               <button type="button" data-remove-selected-photo>사진 삭제</button>
             </div>
             <div id="editor-body" class="rich-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-required="true" aria-labelledby="editor-body-label" aria-describedby="editor-body-help"></div>
-            <p class="field-optional" id="editor-body-help">글자를 선택하면 가까이에 서식 도구가 열립니다. 본문 첫 사진을 대표 이미지로 사용합니다. 사진을 클릭하면 크기와 배치를 바꾸거나 다른 사진을 대표로 지정할 수 있습니다. 본문은 최대 6,000자입니다.</p>
+            <p class="field-optional" id="editor-body-help">표는 칸을 복사해 본문에 붙여 넣으세요. 사진을 누르면 장면 설명을 쓰거나 크기와 배치를 바꿀 수 있습니다. 본문 첫 사진이 기본 대표 이미지이며 다른 사진으로 바꿀 수 있습니다. 본문은 최대 6,000자입니다.</p>
             <p class="field-optional" data-body-photo-status role="status"></p>
           </div>
           <fieldset class="editor-attachments">
             <legend>첨부파일 <small class="field-optional" aria-hidden="true">선택</small></legend>
-            <label><span>첨부파일 주소</span><textarea name="attachmentLinks" rows="3" aria-describedby="editor-attachments-help"></textarea></label>
-            <span class="field-optional" id="editor-attachments-help">공개된 문서의 HTTPS 주소를 한 줄에 하나씩 넣어 주세요.</span>
+            <p class="field-optional">공개된 문서의 HTTPS 주소를 넣어 주세요. 이름을 비우면 ‘첨부파일 1’처럼 표시됩니다.</p>
+            <div data-attachments></div>
+            <button class="button button-outline button-small" type="button" data-add-attachment>+ 첨부파일 추가</button>
+            <input type="hidden" name="attachmentLinks"><input type="hidden" name="attachmentNames">
           </fieldset>
           <fieldset class="posting"><legend>노출 설정</legend>
             <label><input type="checkbox" name="pinned"> 게시판 상단 고정</label>
             <label>고정 종료일(선택) <input type="date" name="pinEnd"></label>
             <label><input type="checkbox" name="feature" checked> 메인 목록에 표시</label>
-          </fieldset>
-          <fieldset data-editor-kind="recruitment" hidden disabled>
-            <legend>모집 정보</legend><label>모집 시작일(선택)<input type="date" name="opens"></label><label class="early"><input type="checkbox" name="closed"> 조기 마감</label>
-            <label><span>행사 시간 <small class="field-optional" aria-hidden="true">선택</small></span><input name="eventTime" type="text" maxlength="80"></label>
-            <div class="form-pair">
-              <label><span>장소 <small class="field-required" aria-hidden="true">필수</small></span><input name="place" type="text" maxlength="100" required></label>
-              <label><span>대상 <small class="field-required" aria-hidden="true">필수</small></span><input name="audience" type="text" maxlength="120" required></label>
-            </div>
-            <div class="form-pair">
-              <label><span>신청 마감일 <small class="field-required" aria-hidden="true">필수</small></span><input name="deadline" type="date" required></label>
-              <label><span>신청 링크 <small class="field-optional" aria-hidden="true">선택</small></span><input name="applicationUrl" type="url" maxlength="1000" inputmode="url"></label>
-            </div>
           </fieldset>
           <fieldset data-editor-kind="publication" hidden disabled>
             <legend>발간 정보</legend>

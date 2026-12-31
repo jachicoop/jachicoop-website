@@ -104,13 +104,13 @@ export async function draftsFor(form,body,server,original,updateFields){
       if(e.type==='checkbox')e.checked=item.values[e.name];
       else e.value=item.values[e.name];
     }
-    if(original)form.elements.kind.value=original.kind;
-    updateFields();
+    if(!form.elements.kind.value)form.elements.kind.value=original?.kind || 'activity';
+    updateFields(item.values);
     key=item.id;
     if(content.type==='legacy'&&body.editor){
       const t=document.createElement('template');
       t.innerHTML=content.html;
-      t.content.querySelectorAll('button').forEach(b=>b.remove());
+      t.content.querySelectorAll('button,input').forEach(b=>b.remove());
       body.restore(t.innerHTML);
     }else body.restore(content);
     stale=item.revision!==(original?._revision||null);

@@ -1,24 +1,31 @@
 import {draftsFor} from './drafts.js';
 import {el,button,modal,anchor} from './dom.js';
-import {boards,published,ordered,pinned,todayInKorea,statusOf} from './posts.js';
+import {boards,published,ordered,pinned,todayInKorea} from './posts.js';
+import {readAttachments} from './attachments.js';
 
-function showPreview(form,body){
+function showPreview(form,body,original,drawContent){
   const f=form.elements;
+  const preview=body.preview();
   const d=modal('게시글 미리보기','preview');
   const view=el('article','','post-body');
   const tools=el('div','','edit-shelf');
   tools.append(button('PC',()=>view.classList.remove('narrow')),button('모바일',()=>view.classList.add('narrow')));
   view.append(el('small',[boards[f.kind.value].title,f.topic.value,f.date.value].filter(Boolean).join(' · ')),
     el('h1',f.title.value||'제목 없음'),el('p',f.summary.value));
-  const content=el('div','','rich-body');
-  content.innerHTML=body.preview();
-  view.append(content);
-  const facts=f.kind.value==='publication'?[f.publisher.value,f.accessText.value]:
-    f.kind.value==='recruitment'?[statusOf({date:f.date.value,recruitment:{
-      deadline:f.deadline.value,opens:f.opens.value,closed:f.closed.checked,
-    }}),f.eventTime.value,f.place.value,f.audience.value,f.deadline.value]:[];
-  if(facts.length)view.append(el('p',facts.filter(Boolean).join(' · ')));
-  for(const url of f.attachmentLinks.value.split('\n'))if(url.trim())view.append(el('p',url));
+  const values=Object.fromEntries(new FormData(form));
+  drawContent(view,{
+    ...original,kind:f.kind.value,date:f.date.value,title:f.title.value,
+    coverFromBody:original?.coverFromBody || preview.includes('<img'),
+    paragraphs:[],bodyHtml:'',attachments:readAttachments(form,true),
+    recruitment:{...values,closed:f.closed.checked},
+    publication:{...original?.publication,...values},
+  },preview);
+  // A preview must never submit an application or take the author out of the editor.
+  for(const link of view.querySelectorAll('a')){
+    link.removeAttribute('href');
+    link.setAttribute('aria-disabled','true');
+    link.title='미리보기에서는 링크가 열리지 않습니다.';
+  }
   d.append(tools,view);
   d.showModal();
 }
@@ -38,9 +45,11 @@ function setupPatterns(form,body,uid){
     for(const name of Object.keys({...defaults,...own}))select.add(new Option(name,name));
   }
   refresh();
-  const add=button('삽입',()=>{
+  const add=button('양식 넣기',()=>{
     const lines={...defaults,...own}[select.value];
-    if(Array.isArray(lines))body.insertText(lines);
+    if(!Array.isArray(lines))return alert('먼저 작성 양식을 선택해 주세요.');
+    if(!body.isEmpty() && !confirm('작성한 본문을 그대로 두고 맨 아래에 ‘'+select.value+'’ 양식을 추가할까요?'))return;
+    body.insertText(lines);
   });
   select.after(add);
   function save(){
@@ -120,9 +129,9 @@ function setupManager(server,workspace){
   server.request('/api/trash').catch(()=>{note.textContent='휴지통 연결을 확인하세요. 최신 Firestore 규칙이 필요합니다.';});
 }
 
-export async function setupWorkspace(form,body,server,original,updateFields) {
+export async function setupWorkspace(form,body,server,original,updateFields,drawContent) {
   form.querySelector('[data-preview]').onclick=()=>{
-    try {showPreview(form,body);}catch(e){alert(e.message);}
+    try {showPreview(form,body,original,drawContent);}catch(e){alert(e.message);}
   };
   form.querySelector('[data-keys]').onclick=()=>{
     const d=modal('본문 단축키');
